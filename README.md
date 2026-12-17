@@ -1,6 +1,6 @@
 # GEN-Z Festival tickets
 
-The public payment form creates a pending ticket request in Supabase and in the local ticket store. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
+Customers must sign in before submitting a payment request. Each request is linked to that account, appears in its customer area, and shows its QR code there after an admin approves it. Requests are saved in Supabase and the local ticket store. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
 
 ## Run locally
 

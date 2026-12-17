@@ -116,6 +116,14 @@
     .section-heading p { margin-bottom: 0; color: var(--muted); }
     .card { padding: clamp(22px, 5vw, 36px); border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
     .account-card { max-width: 620px; }
+    .customer-tickets { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); }
+    .customer-tickets-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .customer-tickets-heading h3 { margin: 0; }
+    .customer-ticket-list { display: grid; gap: 12px; }
+    .customer-ticket { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--page); }
+    .customer-ticket h4 { margin: 0 0 8px; }
+    .customer-ticket p { margin: 8px 0; }
+    .customer-ticket-qr { display: block; width: min(220px, 100%); margin: 16px auto 0; border-radius: 8px; background: white; }
     .mode-switch { display: inline-flex; gap: 5px; padding: 5px; margin-bottom: 22px; border: 1px solid var(--line); border-radius: 999px; background: var(--page); }
     .mode-button { padding: 9px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
     .mode-button[aria-pressed="true"] { background: var(--surface-light); color: var(--ink); }
@@ -227,6 +235,14 @@
         </form>
         <p class="form-status" id="account-status" role="status" aria-live="polite"></p>
         <button class="button secondary" id="account-logout" type="button" hidden>Log out</button>
+        <section class="customer-tickets" id="customer-tickets" aria-labelledby="customer-tickets-title" hidden>
+          <div class="customer-tickets-heading">
+            <h3 id="customer-tickets-title">Your tickets</h3>
+            <button class="button secondary" id="customer-ticket-refresh" type="button">Refresh</button>
+          </div>
+          <p class="form-status" id="customer-ticket-status" role="status" aria-live="polite"></p>
+          <div class="customer-ticket-list" id="customer-ticket-list"></div>
+        </section>
       </div>
     </section>
 
@@ -259,7 +275,7 @@
           <span class="price-label">Payment number</span>
           <p class="payment-number"><a href="tel:+255696254617" style="text-decoration: none;">0696254617</a></p>
           <p class="recipient">AIRTEL MONEY: <strong>PHILEMON SETH</strong></p>
-          <p class="payment-note">Ticket price: <strong>15,000 TZS</strong>. Keep your payment confirmation; the organizer will review your request and approve or deny it.</p>
+          <p class="payment-note">Ticket price: <strong>15,000 TZS</strong>. Sign in before submitting so you can track your request and access your ticket after approval.</p>
         </div>
         <form class="card form-grid" id="payer-form">
           <div class="payer-fields">
@@ -273,7 +289,8 @@
             </div>
           </div>
           <p class="fine-print">Enter the PAYMENT NUMBER and payer's name exactly as they appear on the payment confirmation.</p>
-          <button class="button" type="submit" id="payer-submit">Submit ticket request</button>
+          <p class="fine-print" id="payment-access-note" role="status" aria-live="polite">Checking your sign-in status…</p>
+          <button class="button" type="submit" id="payer-submit" disabled>Submit ticket request</button>
           <p class="form-status" id="payer-status" role="status" aria-live="polite"></p>
         </form>
       </div>
@@ -300,13 +317,97 @@
     const accountStatus = document.getElementById('account-status');
     const accountModeSwitch = document.getElementById('account-mode-switch');
     const logoutButton = document.getElementById('account-logout');
+    const customerTickets = document.getElementById('customer-tickets');
+    const customerTicketList = document.getElementById('customer-ticket-list');
+    const customerTicketStatus = document.getElementById('customer-ticket-status');
+    const payerSubmit = document.getElementById('payer-submit');
+    const paymentAccessNote = document.getElementById('payment-access-note');
     let accountMode = 'login';
+    let signedInUser = null;
+    let accountStatusReady = false;
+
+    function updatePaymentAccess() {
+      payerSubmit.disabled = !signedInUser || !accountStatusReady;
+      paymentAccessNote.hidden = Boolean(signedInUser);
+      if (accountStatusReady && !signedInUser) {
+        paymentAccessNote.textContent = 'Sign in or create an account above before submitting your payment details.';
+      }
+    }
+
+    async function loadCustomerTickets() {
+      customerTicketStatus.textContent = 'Loading your tickets…';
+      customerTicketList.replaceChildren();
+      try {
+        const response = await fetch('/api/customer/tickets');
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Could not load tickets (${response.status}).`);
+        if (!result.tickets.length) {
+          customerTicketStatus.textContent = 'No payment requests are linked to your account yet.';
+          return;
+        }
+
+        customerTicketStatus.textContent = '';
+        for (const ticket of result.tickets) {
+          const item = document.createElement('article');
+          item.className = 'customer-ticket';
+          const name = document.createElement('h4');
+          name.textContent = ticket.customerName;
+          const status = document.createElement('p');
+          status.className = `badge ${ticket.status}`;
+          status.textContent = ticket.status;
+          const submitted = document.createElement('p');
+          submitted.className = 'muted';
+          submitted.textContent = `Submitted ${new Date(ticket.createdAt).toLocaleString()}`;
+          item.append(name, status, submitted);
+
+          if (ticket.qrCode) {
+            try {
+              const qrResponse = await fetch(`/api/customer/tickets/${encodeURIComponent(ticket.id)}/qr`);
+              const qrResult = await qrResponse.json().catch(() => ({}));
+              if (!qrResponse.ok) throw new Error(qrResult.error || `Could not load ticket QR (${qrResponse.status}).`);
+              const image = document.createElement('img');
+              image.className = 'customer-ticket-qr';
+              image.src = qrResult.dataUrl;
+              image.alt = `Ticket QR code for ${ticket.customerName}`;
+              item.append(image);
+            } catch (error) {
+              const qrError = document.createElement('p');
+              qrError.className = 'form-status';
+              qrError.textContent = error.message;
+              item.append(qrError);
+            }
+          } else if (ticket.status === 'pending') {
+            const pending = document.createElement('p');
+            pending.className = 'muted';
+            pending.textContent = 'Your payment is awaiting organizer review. Your QR code will appear here after approval.';
+            item.append(pending);
+          } else if (ticket.status === 'denied') {
+            const denied = document.createElement('p');
+            denied.className = 'muted';
+            denied.textContent = 'This payment request was not approved. Contact the organizer if you need help.';
+            item.append(denied);
+          }
+          customerTicketList.append(item);
+        }
+      } catch (error) {
+        customerTicketStatus.textContent = error.message;
+      }
+    }
 
     function showAccount(user, message = '') {
+      signedInUser = user;
+      accountStatusReady = true;
       accountForm.hidden = Boolean(user);
       accountModeSwitch.hidden = Boolean(user);
       logoutButton.hidden = !user;
+      customerTickets.hidden = !user;
       accountStatus.textContent = message || (user ? `Signed in as ${user.email}.` : '');
+      updatePaymentAccess();
+      if (user) loadCustomerTickets();
+      else {
+        customerTicketStatus.textContent = '';
+        customerTicketList.replaceChildren();
+      }
     }
 
     modeButtons.forEach((button) => {
@@ -374,12 +475,16 @@
       }
     });
 
+    document.getElementById('customer-ticket-refresh').addEventListener('click', loadCustomerTickets);
+
     fetch('/api/auth/me').then(async (response) => {
       if (!response.ok) throw new Error(`Account status request failed (${response.status}).`);
       const { user } = await response.json();
       showAccount(user);
     }).catch((error) => {
       accountStatus.textContent = error.message;
+      accountStatusReady = true;
+      updatePaymentAccess();
     });
 
     const payerForm = document.getElementById('payer-form');
@@ -402,10 +507,11 @@
         if (!response.ok) throw new Error(result.error || 'Could not submit the request.');
         payerForm.reset();
         status.textContent = 'Your ticket request has been submitted for organizer review.';
+        await loadCustomerTickets();
       } catch (error) {
         status.textContent = error.message || 'Could not submit the request. Please try again.';
       } finally {
-        button.disabled = false;
+        button.disabled = !signedInUser || !accountStatusReady;
       }
     });
   </script>

@@ -355,7 +355,35 @@ function createServer({
       return jsonResponse(res, 200, { user: { id: account.id, email: account.email } });
     }
 
+    if (pathname === '/api/customer/tickets' && method === 'GET') {
+      const account = await authenticatedAccount(req);
+      if (!account) return jsonResponse(res, 401, { error: 'Sign in to view your tickets.' });
+      const tickets = await loadTickets();
+      return jsonResponse(res, 200, {
+        tickets: tickets
+          .filter((ticket) => ticket.customerAccountId === account.id)
+          .map(safeTicket)
+      });
+    }
+
+    const customerQrMatch = pathname.match(/^\/api\/customer\/tickets\/([0-9a-f-]{36})\/qr$/i);
+    if (customerQrMatch && method === 'GET') {
+      const account = await authenticatedAccount(req);
+      if (!account) return jsonResponse(res, 401, { error: 'Sign in to view your ticket.' });
+      const ticket = (await loadTickets()).find((item) =>
+        item.id === customerQrMatch[1] && item.customerAccountId === account.id);
+      if (!ticket) return jsonResponse(res, 404, { error: 'Ticket not found.' });
+      if (ticket.status !== 'approved' && ticket.status !== 'used') {
+        return jsonResponse(res, 409, { error: 'Your QR code will be available after your request is approved.' });
+      }
+      const dataUrl = await QRCode.toDataURL(ticket.id, { errorCorrectionLevel: 'M', margin: 2, width: 300 });
+      return jsonResponse(res, 200, { ticket: safeTicket(ticket), dataUrl });
+    }
+
     if (pathname === '/api/requests' && method === 'POST') {
+      if (!isSameOrigin(req)) return jsonResponse(res, 403, { error: 'Cross-origin requests are not allowed.' });
+      const account = await authenticatedAccount(req);
+      if (!account) return jsonResponse(res, 401, { error: 'Sign in before submitting your payment details.' });
       const body = await readJsonBody(req);
       const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
       const paymentReference = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';
@@ -399,6 +427,7 @@ function createServer({
         const now = new Date().toISOString();
         const request = {
           id: randomUUID(),
+          customerAccountId: account.id,
           customerName,
           paymentReference,
           source: 'request',

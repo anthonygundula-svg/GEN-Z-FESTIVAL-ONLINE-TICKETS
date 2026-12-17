@@ -64,6 +64,20 @@ async function adminFetch(base, route, options = {}) {
   });
 }
 
+async function registerCustomer(base, email = 'guest@example.com') {
+  const response = await fetch(`${base}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password: 'customer-test-password' })
+  });
+  assert.equal(response.status, 201);
+  const result = await response.json();
+  return {
+    user: result.user,
+    cookie: response.headers.get('set-cookie').split(';')[0]
+  };
+}
+
 afterEach(async () => {
   await Promise.all(fixtures.splice(0).map(async ({ directory, server, supabase }) => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
@@ -74,9 +88,17 @@ afterEach(async () => {
 
 test('public ticket requests require admin approval before a QR code is available', async () => {
   const base = await startServer();
-  const missingReference = await fetch(`${base}/api/requests`, {
+  const unauthenticatedRequest = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
+  });
+  assert.equal(unauthenticatedRequest.status, 401);
+
+  const customer = await registerCustomer(base);
+  const missingReference = await fetch(`${base}/api/requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
     body: JSON.stringify({ customerName: 'Ada Guest' })
   });
 
@@ -84,7 +106,7 @@ test('public ticket requests require admin approval before a QR code is availabl
 
   const requestResponse = await fetch(`${base}/api/requests`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
     body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
   });
   assert.equal(requestResponse.status, 201);
@@ -100,13 +122,30 @@ test('public ticket requests require admin approval before a QR code is availabl
     PAYER_NAME: 'Ada Guest',
     STATUS: 'pending'
   });
+  const customerTickets = await fetch(`${base}/api/customer/tickets`, {
+    headers: { Cookie: customer.cookie }
+  });
+  assert.equal(customerTickets.status, 200);
+  assert.deepEqual((await customerTickets.json()).tickets.map((ticket) => ticket.id), [request.id]);
+  assert.equal((await fetch(`${base}/api/customer/tickets`)).status, 401);
+  const otherCustomer = await registerCustomer(base, 'other@example.com');
+  const otherCustomerTickets = await fetch(`${base}/api/customer/tickets`, {
+    headers: { Cookie: otherCustomer.cookie }
+  });
+  assert.deepEqual((await otherCustomerTickets.json()).tickets, []);
+  const privateQr = await fetch(`${base}/api/customer/tickets/${request.id}/qr`, {
+    headers: { Cookie: otherCustomer.cookie }
+  });
+  assert.equal(privateQr.status, 404);
 
   const unauthenticated = await fetch(`${base}/api/tickets`);
   assert.equal(unauthenticated.status, 401);
   assert.equal((await fetch(`${base}/admin`)).status, 401);
   const publicPage = await fetch(base);
   assert.equal(publicPage.status, 200);
-  assert.match(await publicPage.text(), /href="\/CSS\.STYLE"/);
+  const publicHtml = await publicPage.text();
+  assert.match(publicHtml, /href="\/CSS\.STYLE"/);
+  assert.match(publicHtml, /id="customer-tickets"/);
   const publicStylesheet = await fetch(`${base}/CSS.STYLE`);
   assert.equal(publicStylesheet.headers.get('content-type'), 'text/css; charset=utf-8');
   assert.match(await publicStylesheet.text(), /--page: #090809/);
@@ -141,6 +180,11 @@ test('public ticket requests require admin approval before a QR code is availabl
   const qrResponse = await adminFetch(base, `/api/tickets/${request.id}/qr`);
   assert.equal(qrResponse.status, 200);
   assert.match((await qrResponse.json()).dataUrl, /^data:image\/png;base64,/);
+  const customerQrResponse = await fetch(`${base}/api/customer/tickets/${request.id}/qr`, {
+    headers: { Cookie: customer.cookie }
+  });
+  assert.equal(customerQrResponse.status, 200);
+  assert.match((await customerQrResponse.json()).dataUrl, /^data:image\/png;base64,/);
 
   const repeatedDecision = await adminFetch(base, `/api/requests/${request.id}`, {
     method: 'PATCH',
@@ -151,9 +195,10 @@ test('public ticket requests require admin approval before a QR code is availabl
 
 test('payment requests fail clearly when Supabase is not configured', async () => {
   const base = await startServer({ supabaseEnabled: false });
+  const customer = await registerCustomer(base);
   const response = await fetch(`${base}/api/requests`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
     body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
   });
   assert.equal(response.status, 503);
@@ -190,9 +235,10 @@ test('admin-created tickets have unique QR codes and can only be checked in once
 
 test('ticket data and its audit history survive a server restart', async () => {
   const base = await startServer();
+  const customer = await registerCustomer(base, 'persistent@example.com');
   const submitted = await fetch(`${base}/api/requests`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
     body: JSON.stringify({ customerName: 'Persistent Guest', paymentReference: 'TXN-PERSISTENT' })
   });
   const { ticket: request } = await submitted.json();
@@ -212,9 +258,10 @@ test('ticket data and its audit history survive a server restart', async () => {
 
 test('denied requests cannot be checked in', async () => {
   const base = await startServer();
+  const customer = await registerCustomer(base, 'denied@example.com');
   const request = await fetch(`${base}/api/requests`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
     body: JSON.stringify({ customerName: 'Guest Three', paymentReference: 'TXN-THREE' })
   });
   const { ticket } = await request.json();
