@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101117">
-  <title>GEN-Z FESTIVAL | Tickets</title>
+  <title>GEN Z FESTIVAL | Tickets</title>
   <link rel="stylesheet" href="/CSS.STYLE">
   <style>
     :root {
@@ -120,10 +120,23 @@
     .customer-tickets-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
     .customer-tickets-heading h3 { margin: 0; }
     .customer-ticket-list { display: grid; gap: 12px; }
-    .customer-ticket { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--page); }
-    .customer-ticket h4 { margin: 0 0 8px; }
-    .customer-ticket p { margin: 8px 0; }
-    .customer-ticket-qr { display: block; width: min(220px, 100%); margin: 16px auto 0; border-radius: 8px; background: white; }
+    .customer-ticket { overflow: hidden; border: 1px solid rgba(255, 57, 69, .65); border-radius: 20px; background: #101010; box-shadow: 0 18px 48px rgba(0, 0, 0, .35); }
+    .customer-ticket-banner { padding: clamp(22px, 5vw, 36px); border-bottom: 3px solid var(--lime); background: linear-gradient(145deg, #1a090b, #090909 72%); }
+    .customer-ticket-brand { margin: 0 0 24px; color: var(--lime); font-size: .82rem; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; }
+    .customer-ticket-confirmation { margin: 0 0 12px; color: var(--muted); font-size: .76rem; font-weight: 750; letter-spacing: .2em; text-transform: uppercase; }
+    .customer-ticket-event { margin: 0; color: var(--ink); font-size: clamp(1.7rem, 6vw, 2.5rem); font-weight: 950; letter-spacing: -.055em; line-height: 1.05; }
+    .customer-ticket-details { padding: clamp(22px, 5vw, 36px); }
+    .customer-ticket-type { margin: 0 0 8px; color: var(--lime); font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+    .customer-ticket-greeting { margin: 0 0 20px; font-size: clamp(1.05rem, 3vw, 1.3rem); }
+    .customer-ticket-rows { margin: 0; }
+    .customer-ticket-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .customer-ticket-row dt { color: var(--muted); }
+    .customer-ticket-row dd { margin: 0; font-weight: 750; text-align: right; overflow-wrap: anywhere; }
+    .customer-ticket-row.amount dd { color: var(--lime); font-size: 1.1rem; }
+    .customer-ticket-qr-frame { display: grid; place-items: center; margin-top: 24px; padding: clamp(16px, 5vw, 28px); border: 1px dashed rgba(255, 57, 69, .7); border-radius: 16px; background: #0a0a0a; }
+    .customer-ticket-qr { display: block; width: min(260px, 100%); border-radius: 8px; background: white; }
+    .customer-ticket-pending, .customer-ticket-denied { margin: 20px 0 0; padding: 14px 16px; border-left: 3px solid var(--lime); border-radius: 0 10px 10px 0; background: var(--surface-light); color: var(--muted); }
+    .customer-ticket-denied { border-color: var(--pink); }
     .mode-switch { display: inline-flex; gap: 5px; padding: 5px; margin-bottom: 22px; border: 1px solid var(--line); border-radius: 999px; background: var(--page); }
     .mode-button { padding: 9px 16px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer; }
     .mode-button[aria-pressed="true"] { background: var(--surface-light); color: var(--ink); }
@@ -184,7 +197,7 @@
 </head>
 <body>
   <header class="shell topbar">
-    <a class="brand" href="#home" aria-label="Gen-Z Festival home">GEN-Z <span>FESTIVAL</span></a>
+    <a class="brand" href="#home" aria-label="GEN Z FESTIVAL home">GEN Z <span>FESTIVAL</span></a>
     <nav class="nav" aria-label="Main navigation">
       <a href="#account">Account</a>
       <a href="#tickets">Tickets</a>
@@ -195,7 +208,7 @@
   <section class="hero" id="home" aria-labelledby="event-title">
     <div class="shell hero-content">
       <p class="eyebrow">A celebration of the next generation</p>
-      <h1 id="event-title">GEN-Z <span>FESTIVAL</span></h1>
+      <h1 id="event-title">GEN Z <span>FESTIVAL</span></h1>
       <p class="welcome">Karibu! Get ready for a day of music, good energy, and unforgettable moments. We can't wait to celebrate with you. Bring your people and be part of the experience.</p>
       <div class="event-details" aria-label="Event details">
         <div class="detail"><span class="detail-label">Date</span><span class="detail-value">22ND DECEMBER</span></div>
@@ -250,7 +263,7 @@
       <div class="section-heading">
         <p class="eyebrow">Save your spot</p>
         <h2 id="ticket-title">Festival ticket</h2>
-        <p>One ticket gets you into the GEN-Z FESTIVAL. Make your payment using the details in the next section.</p>
+        <p>One ticket gets you into the GEN Z FESTIVAL. Make your payment using the details in the next section.</p>
       </div>
       <div class="ticket-grid">
         <article class="card ticket-card">
@@ -305,7 +318,7 @@
     </section>
   </main>
 
-  <footer class="shell footer">GEN-Z FESTIVAL · Karibu kwenye sherehe!</footer>
+  <footer class="shell footer">GEN Z FESTIVAL · Karibu kwenye sherehe!</footer>
 
   <script>
     const modeButtons = document.querySelectorAll('.mode-button');
@@ -350,15 +363,46 @@
         for (const ticket of result.tickets) {
           const item = document.createElement('article');
           item.className = 'customer-ticket';
-          const name = document.createElement('h4');
-          name.textContent = ticket.customerName;
-          const status = document.createElement('p');
-          status.className = `badge ${ticket.status}`;
-          status.textContent = ticket.status;
-          const submitted = document.createElement('p');
-          submitted.className = 'muted';
-          submitted.textContent = `Submitted ${new Date(ticket.createdAt).toLocaleString()}`;
-          item.append(name, status, submitted);
+          const banner = document.createElement('header');
+          banner.className = 'customer-ticket-banner';
+          const brand = document.createElement('p');
+          brand.className = 'customer-ticket-brand';
+          brand.textContent = 'GEN Z FESTIVAL';
+          const confirmation = document.createElement('p');
+          confirmation.className = 'customer-ticket-confirmation';
+          confirmation.textContent = ticket.status === 'approved' || ticket.status === 'used'
+            ? 'Payment confirmed'
+            : ticket.status === 'pending' ? 'Payment under review' : 'Payment not approved';
+          const eventName = document.createElement('h4');
+          eventName.className = 'customer-ticket-event';
+          eventName.textContent = 'GEN Z FESTIVAL';
+          banner.append(brand, confirmation, eventName);
+
+          const details = document.createElement('div');
+          details.className = 'customer-ticket-details';
+          const ticketType = document.createElement('p');
+          ticketType.className = 'customer-ticket-type';
+          ticketType.textContent = 'Admission ticket';
+          const greeting = document.createElement('p');
+          greeting.className = 'customer-ticket-greeting';
+          greeting.textContent = `Hello ${ticket.customerName}, your ticket ${ticket.status === 'approved' || ticket.status === 'used' ? 'is ready' : 'request is being processed'}.`;
+          const rows = document.createElement('dl');
+          rows.className = 'customer-ticket-rows';
+          const addTicketRow = (label, value, className = '') => {
+            const row = document.createElement('div');
+            row.className = `customer-ticket-row ${className}`.trim();
+            const term = document.createElement('dt');
+            term.textContent = label;
+            const description = document.createElement('dd');
+            description.textContent = value;
+            row.append(term, description);
+            rows.append(row);
+          };
+          addTicketRow('Booking reference', ticket.id.toUpperCase());
+          addTicketRow('Ticket', 'General admission');
+          addTicketRow('Admissions', '1');
+          addTicketRow(ticket.status === 'approved' || ticket.status === 'used' ? 'Amount paid' : 'Ticket price', 'TZS 15,000', 'amount');
+          details.append(ticketType, greeting, rows);
 
           if (ticket.qrCode) {
             try {
@@ -369,24 +413,28 @@
               image.className = 'customer-ticket-qr';
               image.src = qrResult.dataUrl;
               image.alt = `Ticket QR code for ${ticket.customerName}`;
-              item.append(image);
+              const qrFrame = document.createElement('div');
+              qrFrame.className = 'customer-ticket-qr-frame';
+              qrFrame.append(image);
+              details.append(qrFrame);
             } catch (error) {
               const qrError = document.createElement('p');
               qrError.className = 'form-status';
               qrError.textContent = error.message;
-              item.append(qrError);
+              details.append(qrError);
             }
           } else if (ticket.status === 'pending') {
             const pending = document.createElement('p');
-            pending.className = 'muted';
+            pending.className = 'customer-ticket-pending';
             pending.textContent = 'Your payment is awaiting organizer review. Your QR code will appear here after approval.';
-            item.append(pending);
+            details.append(pending);
           } else if (ticket.status === 'denied') {
             const denied = document.createElement('p');
-            denied.className = 'muted';
+            denied.className = 'customer-ticket-denied';
             denied.textContent = 'This payment request was not approved. Contact the organizer if you need help.';
-            item.append(denied);
+            details.append(denied);
           }
+          item.append(banner, details);
           customerTicketList.append(item);
         }
       } catch (error) {
