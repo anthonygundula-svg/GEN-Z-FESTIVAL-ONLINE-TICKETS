@@ -1,0 +1,17 @@
+{
+  "name": "gen-z-festival-tickets",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GEN-Z Festival ticket requests and admin check-in dashboard",
+  "main": "SERVER.JS",
+  "scripts": {
+    "start": "node --env-file=.env SERVER.JS",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.6"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}

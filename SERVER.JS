@@ -1,1 +1,282 @@
+const fs = require('node:fs/promises');
+const http = require('node:http');
+const path = require('node:path');
+const { randomUUID, timingSafeEqual } = require('node:crypto');
+const QRCode = require('qrcode');
 
+const ROOT = __dirname;
+const MAX_BODY_BYTES = 16 * 1024;
+const MIME_TYPES = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8'
+};
+
+function jsonResponse(res, status, value) {
+  res.writeHead(status, {
+    'Cache-Control': 'no-store',
+    'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(JSON.stringify(value));
+}
+
+function safeTicket(ticket) {
+  return {
+    id: ticket.id,
+    customerName: ticket.customerName,
+    source: ticket.source,
+    status: ticket.status,
+    createdAt: ticket.createdAt,
+    updatedAt: ticket.updatedAt,
+    qrCode: ticket.status === 'approved' || ticket.status === 'used'
+  };
+}
+
+function passwordMatches(header, expectedPassword) {
+  if (!header?.startsWith('Basic ')) return false;
+  let credentials;
+  try {
+    credentials = Buffer.from(header.slice(6), 'base64').toString('utf8');
+  } catch {
+    return false;
+  }
+  const separator = credentials.indexOf(':');
+  if (separator < 0 || credentials.slice(0, separator) !== 'admin') return false;
+  const actual = Buffer.from(credentials.slice(separator + 1));
+  const expected = Buffer.from(expectedPassword);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+async function readJsonBody(req) {
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY_BYTES) {
+      const error = new Error('Request body is too large.');
+      error.status = 413;
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      const error = new Error('Request body must be a JSON object.');
+      error.status = 400;
+      throw error;
+    }
+    return body;
+  } catch {
+    const error = new Error('Request body must be a valid JSON object.');
+    error.status = 400;
+    throw error;
+  }
+}
+
+function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = process.env.DATA_FILE || path.join(ROOT, 'data', 'tickets.json') } = {}) {
+  if (!adminPassword || adminPassword.length < 12) {
+    throw new Error('Set ADMIN_PASSWORD to a password with at least 12 characters before starting the server.');
+  }
+
+  let writes = Promise.resolve();
+
+  async function loadTickets() {
+    try {
+      const contents = await fs.readFile(dataFile, 'utf8');
+      const tickets = JSON.parse(contents);
+      if (!Array.isArray(tickets)) throw new Error('Ticket data must be a JSON array.');
+      return tickets;
+    } catch (error) {
+      if (error.code === 'ENOENT') return [];
+      throw error;
+    }
+  }
+
+  function updateTickets(update) {
+    const operation = writes.then(async () => {
+      const tickets = await loadTickets();
+      const result = await update(tickets);
+      await fs.mkdir(path.dirname(dataFile), { recursive: true });
+      const temporaryFile = `${dataFile}.${process.pid}.${randomUUID()}.tmp`;
+      await fs.writeFile(temporaryFile, `${JSON.stringify(tickets, null, 2)}\n`, { mode: 0o600 });
+      await fs.rename(temporaryFile, dataFile);
+      return result;
+    });
+    writes = operation.catch(() => {});
+    return operation;
+  }
+
+  async function requireAdmin(req, res) {
+    if (passwordMatches(req.headers.authorization, adminPassword)) return true;
+    res.writeHead(401, {
+      'Cache-Control': 'no-store',
+      'WWW-Authenticate': 'Basic realm="GEN-Z Festival Admin", charset="UTF-8"',
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    res.end('Admin authentication required.');
+    return false;
+  }
+
+  function isSameOrigin(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try {
+      return new URL(origin).host === req.headers.host;
+    } catch {
+      return false;
+    }
+  }
+
+  async function serveFile(res, filename, contentType) {
+    try {
+      const contents = await fs.readFile(path.join(ROOT, filename));
+      res.writeHead(200, {
+        'Cache-Control': 'no-cache',
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff'
+      });
+      res.end(contents);
+    } catch (error) {
+      if (error.code === 'ENOENT') return jsonResponse(res, 404, { error: 'Page not found.' });
+      throw error;
+    }
+  }
+
+  async function handler(req, res) {
+    const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const pathname = url.pathname;
+    const method = req.method;
+
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
+
+    if (pathname === '/admin' || pathname === '/admin/') {
+      if (!await requireAdmin(req, res)) return;
+      res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'");
+      return serveFile(res, 'ADMIN.HTML', MIME_TYPES['.html']);
+    }
+
+    if (pathname === '/' || pathname === '/index.html') return serveFile(res, 'INDEX.HTML', MIME_TYPES['.html']);
+    if (pathname === '/ADMIN.CSS' || pathname === '/ADMIN.JS') {
+      if (!await requireAdmin(req, res)) return;
+      return serveFile(res, pathname.slice(1), MIME_TYPES[path.extname(pathname).toLowerCase()]);
+    }
+    if (pathname === '/CSS.STYLE' || pathname === '/CUSTOMER.HTML' || pathname === '/CUSTOMER.JS') {
+      return serveFile(res, pathname.slice(1), MIME_TYPES[path.extname(pathname).toLowerCase()] || 'text/plain; charset=utf-8');
+    }
+
+    if (pathname === '/api/requests' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
+      if (customerName.length < 2 || customerName.length > 120) {
+        return jsonResponse(res, 400, { error: 'Enter a customer name between 2 and 120 characters.' });
+      }
+      const ticket = await updateTickets((tickets) => {
+        const now = new Date().toISOString();
+        const request = { id: randomUUID(), customerName, source: 'request', status: 'pending', createdAt: now, updatedAt: now };
+        tickets.push(request);
+        return safeTicket(request);
+      });
+      return jsonResponse(res, 201, { ticket });
+    }
+
+    if (!pathname.startsWith('/api/')) return jsonResponse(res, 404, { error: 'Not found.' });
+    if (!await requireAdmin(req, res)) return;
+
+    if (['POST', 'PATCH', 'PUT', 'DELETE'].includes(method) && !isSameOrigin(req)) {
+      return jsonResponse(res, 403, { error: 'Cross-origin requests are not allowed.' });
+    }
+
+    if (pathname === '/api/tickets' && method === 'GET') {
+      const tickets = await loadTickets();
+      return jsonResponse(res, 200, { tickets: tickets.map(safeTicket) });
+    }
+
+    if (pathname === '/api/tickets' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
+      if (customerName.length < 2 || customerName.length > 120) {
+        return jsonResponse(res, 400, { error: 'Enter a customer name between 2 and 120 characters.' });
+      }
+      const ticket = await updateTickets((tickets) => {
+        const now = new Date().toISOString();
+        const created = { id: randomUUID(), customerName, source: 'admin', status: 'approved', createdAt: now, updatedAt: now };
+        tickets.push(created);
+        return safeTicket(created);
+      });
+      return jsonResponse(res, 201, { ticket });
+    }
+
+    const requestMatch = pathname.match(/^\/api\/requests\/([0-9a-f-]{36})$/i);
+    if (requestMatch && method === 'PATCH') {
+      const body = await readJsonBody(req);
+      if (body.decision !== 'approve' && body.decision !== 'deny') {
+        return jsonResponse(res, 400, { error: 'Decision must be approve or deny.' });
+      }
+      const result = await updateTickets((tickets) => {
+        const ticket = tickets.find((item) => item.id === requestMatch[1] && item.source === 'request');
+        if (!ticket) return { error: 'Request not found.', status: 404 };
+        if (ticket.status !== 'pending') return { error: 'This request has already been reviewed.', status: 409 };
+        ticket.status = body.decision === 'approve' ? 'approved' : 'denied';
+        ticket.updatedAt = new Date().toISOString();
+        return { ticket: safeTicket(ticket) };
+      });
+      return result.error
+        ? jsonResponse(res, result.status, { error: result.error })
+        : jsonResponse(res, 200, result);
+    }
+
+    const qrMatch = pathname.match(/^\/api\/tickets\/([0-9a-f-]{36})\/qr$/i);
+    if (qrMatch && method === 'GET') {
+      const ticket = (await loadTickets()).find((item) => item.id === qrMatch[1]);
+      if (!ticket) return jsonResponse(res, 404, { error: 'Ticket not found.' });
+      if (ticket.status !== 'approved' && ticket.status !== 'used') {
+        return jsonResponse(res, 409, { error: 'A QR code is only available for approved tickets.' });
+      }
+      const dataUrl = await QRCode.toDataURL(ticket.id, { errorCorrectionLevel: 'M', margin: 2, width: 300 });
+      return jsonResponse(res, 200, { ticket: safeTicket(ticket), dataUrl });
+    }
+
+    if (pathname === '/api/check-ins' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const ticketId = typeof body.ticketId === 'string' ? body.ticketId.trim() : '';
+      if (!/^[0-9a-f-]{36}$/i.test(ticketId)) return jsonResponse(res, 400, { error: 'QR code is not a valid ticket.' });
+      const result = await updateTickets((tickets) => {
+        const ticket = tickets.find((item) => item.id === ticketId);
+        if (!ticket) return { error: 'Ticket not found.', status: 404 };
+        if (ticket.status === 'used') return { error: 'This ticket has already been used.', status: 409 };
+        if (ticket.status !== 'approved') return { error: 'This ticket is not approved.', status: 409 };
+        ticket.status = 'used';
+        ticket.updatedAt = new Date().toISOString();
+        return { ticket: safeTicket(ticket) };
+      });
+      return result.error
+        ? jsonResponse(res, result.status, { error: result.error })
+        : jsonResponse(res, 200, result);
+    }
+
+    return jsonResponse(res, 404, { error: 'Not found.' });
+  }
+
+  return http.createServer((req, res) => {
+    handler(req, res).catch((error) => {
+      if (res.headersSent) return res.destroy(error);
+      jsonResponse(res, error.status || 500, { error: error.status ? error.message : 'An internal server error occurred.' });
+      if (!error.status) console.error(error);
+    });
+  });
+}
+
+if (require.main === module) {
+  const server = createServer();
+  const port = Number(process.env.PORT || 3000);
+  server.listen(port, process.env.HOST || '0.0.0.0', () => {
+    console.log(`GEN-Z Festival ticket server listening on port ${port}.`);
+  });
+}
+
+module.exports = { createServer };

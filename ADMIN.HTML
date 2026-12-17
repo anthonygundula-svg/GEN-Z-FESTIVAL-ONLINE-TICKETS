@@ -1,1 +1,98 @@
-ADMIN.HTML
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101117">
+  <title>Festival Admin | GEN-Z FESTIVAL</title>
+  <link rel="stylesheet" href="/ADMIN.CSS">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/">GEN-Z <span>FESTIVAL</span></a>
+    <span class="admin-label">ADMIN DASHBOARD</span>
+  </header>
+  <main class="shell">
+    <section class="intro">
+      <p class="eyebrow">Ticket operations</p>
+      <h1>Welcome to <span>control.</span></h1>
+      <p>Create guest tickets, review payment requests, and check guests in. Changes are shared with the whole team.</p>
+    </section>
+
+    <nav class="tabs" aria-label="Dashboard sections">
+      <button class="tab" type="button" data-panel="create-panel" aria-selected="true">Create ticket</button>
+      <button class="tab" type="button" data-panel="requests-panel" aria-selected="false">Requests <span id="pending-count" class="count">0</span></button>
+      <button class="tab" type="button" data-panel="tickets-panel" aria-selected="false">Tickets</button>
+      <button class="tab" type="button" data-panel="scanner-panel" aria-selected="false">Scan QR</button>
+    </nav>
+
+    <section class="panel" id="create-panel">
+      <div class="section-heading">
+        <div><p class="eyebrow">Guest list</p><h2>Create a ticket</h2></div>
+        <p>Tickets created here are approved immediately and each receives a one-time QR code.</p>
+      </div>
+      <form class="card form" id="create-form">
+        <label class="field">Customer name
+          <input name="customerName" type="text" maxlength="120" autocomplete="name" placeholder="Enter the guest's full name" required>
+        </label>
+        <button class="button" type="submit">Create ticket</button>
+        <p class="status" id="create-status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel" id="requests-panel" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">Payment review</p><h2>Ticket requests</h2></div>
+        <button class="button secondary refresh-button" type="button">Refresh</button>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>Customer</th><th>Requested</th><th>Status</th><th>Decision</th></tr></thead>
+          <tbody id="requests-list"></tbody>
+        </table>
+        <p class="empty-state" id="requests-empty" hidden>No requests to review.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="tickets-panel" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">Guest list</p><h2>All tickets</h2></div>
+        <button class="button secondary refresh-button" type="button">Refresh</button>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>Customer</th><th>Created</th><th>Status</th><th>QR code</th></tr></thead>
+          <tbody id="tickets-list"></tbody>
+        </table>
+        <p class="empty-state" id="tickets-empty" hidden>No tickets yet.</p>
+      </div>
+    </section>
+
+    <section class="panel" id="scanner-panel" hidden>
+      <div class="section-heading">
+        <div><p class="eyebrow">Door check-in</p><h2>Scan a ticket</h2></div>
+        <p>After a scan, the camera stays on so you can check in the next guest without restarting it.</p>
+      </div>
+      <div class="card scanner-card">
+        <video id="camera" playsinline muted aria-label="Live ticket scanner camera"></video>
+        <p class="scanner-hint" id="scanner-hint" role="status" aria-live="polite">Start the camera and allow access to begin scanning.</p>
+        <div class="actions">
+          <button class="button" id="start-camera" type="button">Start camera</button>
+          <button class="button secondary" id="stop-camera" type="button" disabled>Stop camera</button>
+        </div>
+        <div class="scan-result" id="scan-result" aria-live="polite" hidden></div>
+      </div>
+    </section>
+    <p class="global-status" id="global-status" role="status" aria-live="polite"></p>
+  </main>
+
+  <dialog id="qr-dialog">
+    <form method="dialog"><button class="close-button" aria-label="Close QR code">×</button></form>
+    <h2 id="qr-name"></h2>
+    <p id="qr-id" class="muted"></p>
+    <img id="qr-image" alt="Ticket QR code">
+    <p class="muted">Show this code at the entrance. It can only be used once.</p>
+  </dialog>
+  <script src="/ADMIN.JS" defer></script>
+</body>
+</html>

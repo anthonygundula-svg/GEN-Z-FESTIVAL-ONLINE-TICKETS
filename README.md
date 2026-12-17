@@ -1,0 +1,16 @@
+# GEN-Z Festival tickets
+
+The public payment form creates a pending ticket request. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
+
+## Run locally
+
+1. Use Node.js 20.6 or newer.
+2. Copy `.ENV.EXAMPLE` to `.env` and replace `ADMIN_PASSWORD` with a private password of at least 12 characters.
+3. Run `npm install`, then `npm start`.
+4. Open `http://localhost:3000` for the event page or `http://localhost:3000/admin` for the dashboard. The browser will ask for the admin username (`admin`) and password.
+
+Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so approvals and check-ins survive restarts. Set `DATA_FILE` to change the location.
+
+Camera access requires HTTPS when deployed (localhost is permitted for development). The scanner uses the browser's built-in `BarcodeDetector`; use a current Chrome or Edge browser that supports QR detection. The camera remains active between scans and can be stopped explicitly.
+
+Admin access uses HTTP Basic authentication. Serve the app over HTTPS in production and use a strong, unique admin password.
