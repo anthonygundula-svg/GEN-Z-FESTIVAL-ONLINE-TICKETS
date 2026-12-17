@@ -80,8 +80,15 @@ test('public ticket requests require admin approval before a QR code is availabl
   assert.match(await publicStylesheet.text(), /--page: #090809/);
   const dashboard = await adminFetch(base, '/admin');
   assert.equal(dashboard.status, 200);
-  assert.match(await dashboard.text(), /id="create-form"/);
+  const dashboardHtml = await dashboard.text();
+  assert.match(dashboardHtml, /id="create-form"/);
+  assert.match(dashboardHtml, /src="\/JSQR\.JS"/);
   assert.equal((await adminFetch(base, '/ADMIN.JS')).status, 200);
+  assert.equal((await fetch(`${base}/JSQR.JS`)).status, 401);
+  const qrDecoder = await adminFetch(base, '/JSQR.JS');
+  assert.equal(qrDecoder.status, 200);
+  assert.match(qrDecoder.headers.get('content-type'), /javascript/);
+  assert.match(await qrDecoder.text(), /jsQR/);
   const listedRequests = await adminFetch(base, '/api/tickets');
   const { tickets } = await listedRequests.json();
   assert.equal(tickets.find((ticket) => ticket.id === request.id).paymentReference, 'TXN-12345');

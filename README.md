@@ -11,6 +11,6 @@ The public payment form creates a pending ticket request. Admins can create appr
 
 Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so approvals and check-ins survive restarts. Set `DATA_FILE` to change the location.
 
-Camera access requires HTTPS when deployed (localhost is permitted for development). The scanner uses the browser's built-in `BarcodeDetector`; use a current Chrome or Edge browser that supports QR detection. The camera remains active between scans and can be stopped explicitly.
+Camera access requires HTTPS when deployed (localhost is permitted for development). The scanner uses the browser's built-in `BarcodeDetector` when available and falls back to `jsQR` in browsers without it. The camera remains active between scans and can be stopped explicitly.
 
 Admin access uses HTTP Basic authentication. Serve the app over HTTPS in production and use a strong, unique admin password.

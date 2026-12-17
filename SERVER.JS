@@ -18,6 +18,7 @@ const QRCode = require('qrcode');
  */
 const ROOT = __dirname;
 const MAX_BODY_BYTES = 16 * 1024;
+const QR_DECODER_PATH = path.relative(ROOT, require.resolve('jsqr'));
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.html': 'text/html; charset=utf-8',
@@ -183,9 +184,10 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
     }
 
     if (pathname === '/' || pathname === '/index.html') return serveFile(res, 'INDEX.HTML', MIME_TYPES['.html']);
-    if (pathname === '/ADMIN.CSS' || pathname === '/ADMIN.JS') {
+    if (pathname === '/ADMIN.CSS' || pathname === '/ADMIN.JS' || pathname === '/JSQR.JS') {
       if (!await requireAdmin(req, res)) return;
-      return serveFile(res, pathname.slice(1), MIME_TYPES[path.extname(pathname).toLowerCase()]);
+      const filename = pathname === '/JSQR.JS' ? QR_DECODER_PATH : pathname.slice(1);
+      return serveFile(res, filename, MIME_TYPES[path.extname(filename).toLowerCase()]);
     }
     if (pathname === '/CSS.STYLE' || pathname === '/CUSTOMER.HTML' || pathname === '/CUSTOMER.JS') {
       const contentType = pathname === '/CSS.STYLE'

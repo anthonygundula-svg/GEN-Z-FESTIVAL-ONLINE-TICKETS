@@ -174,12 +174,35 @@ async function checkIn(value) {
   }
 }
 
+function detectQrFromFrame(video, canvas, context) {
+  const scale = Math.min(1, 960 / video.videoWidth, 720 / video.videoHeight);
+  const width = Math.max(1, Math.round(video.videoWidth * scale));
+  const height = Math.max(1, Math.round(video.videoHeight * scale));
+  canvas.width = width;
+  canvas.height = height;
+  context.drawImage(video, 0, 0, width, height);
+  const frame = context.getImageData(0, 0, width, height);
+  return window.jsQR(frame.data, width, height, { inversionAttempts: 'dontInvert' })?.data?.trim() || '';
+}
+
 async function scanLoop(detector, video) {
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+
   while (scanActive) {
     if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
       try {
-        const codes = await detector.detect(video);
-        const value = codes[0]?.rawValue?.trim() || '';
+        let value;
+        if (detector) {
+          try {
+            const codes = await detector.detect(video);
+            value = codes[0]?.rawValue?.trim() || '';
+          } catch {
+            detector = undefined;
+            document.getElementById('scanner-hint').textContent = 'Using compatibility QR scanning for this camera.';
+          }
+        }
+        if (!detector) value = detectQrFromFrame(video, canvas, context);
         if (value && value !== lastScannedValue) {
           lastScannedValue = value;
           await checkIn(value);
@@ -196,14 +219,20 @@ async function scanLoop(detector, video) {
 
 document.getElementById('start-camera').addEventListener('click', async () => {
   const hint = document.getElementById('scanner-hint');
-  if (!('BarcodeDetector' in window)) {
-    hint.textContent = 'QR scanning is not supported by this browser. Try a current version of Chrome or Edge.';
+  let detector;
+  try {
+    if ('BarcodeDetector' in window) detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+  } catch {
+    detector = undefined;
+  }
+  if (!detector && (typeof window.jsQR !== 'function' || !document.createElement('canvas').getContext('2d'))) {
+    hint.textContent = 'QR scanning is unavailable in this browser. Try a current browser with camera support.';
     return;
   }
+
+  const video = document.getElementById('camera');
   try {
-    const detector = new BarcodeDetector({ formats: ['qr_code'] });
     cameraStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment' } });
-    const video = document.getElementById('camera');
     video.srcObject = cameraStream;
     await video.play();
     scanActive = true;
@@ -213,6 +242,9 @@ document.getElementById('start-camera').addEventListener('click', async () => {
     hint.textContent = 'Camera is live. Hold a ticket QR code in view; scanning continues after each check-in.';
     scanLoop(detector, video);
   } catch (error) {
+    cameraStream?.getTracks().forEach((track) => track.stop());
+    cameraStream = undefined;
+    video.srcObject = null;
     hint.textContent = error.name === 'NotAllowedError'
       ? 'Camera access was denied. Allow camera access in your browser settings, then try again.'
       : `Unable to start the camera: ${error.message}`;

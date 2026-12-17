@@ -12,6 +12,7 @@
     "node": ">=20.6"
   },
   "dependencies": {
+    "jsqr": "^1.4.0",
     "qrcode": "^1.5.4"
   }
 }
