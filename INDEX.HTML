@@ -283,7 +283,7 @@
       <div class="section-heading">
         <p class="eyebrow">Complete your booking</p>
         <h2 id="payment-title">Payment details</h2>
-        <p>Send the ticket payment to the number below, then enter the transaction number and payer's full name.</p>
+        <p>Send the ticket payment to the number below, then enter the customer name, WhatsApp number, and payment transaction number.</p>
       </div>
       <div class="payment-layout">
         <div class="card">
@@ -299,11 +299,15 @@
               <input id="payment-reference" name="payment-reference" type="text" maxlength="100" autocomplete="off" placeholder="Enter your transaction number" required>
             </div>
             <div class="field">
-              <label for="payer-name">JINA KAMILI (LA USAJILI WA HIO NAMBA)</label>
-              <input id="payer-name" name="payer-name" type="text" maxlength="120" autocomplete="name" placeholder="Enter the name used for payment" required>
+              <label for="payer-name">CUSTOMER FULL NAME</label>
+              <input id="payer-name" name="payer-name" type="text" maxlength="120" autocomplete="name" placeholder="Enter the customer's full name" required>
+            </div>
+            <div class="field">
+              <label for="whatsapp-number">WHATSAPP PHONE NUMBER</label>
+              <input id="whatsapp-number" name="whatsapp-number" type="tel" maxlength="24" autocomplete="tel" inputmode="tel" pattern="[+]?[0-9 ()-]{7,24}" title="Enter a valid phone number, including country code if possible." placeholder="For example, +255 712 345 678" required>
             </div>
           </div>
-          <p class="fine-print">Enter the PAYMENT NUMBER and payer's name exactly as they appear on the payment confirmation.</p>
+          <p class="fine-print">Enter the transaction number and the customer's WhatsApp number so the organizers can contact you about the ticket.</p>
           <p class="fine-print" id="payment-access-note" role="status" aria-live="polite">Checking your sign-in status…</p>
           <button class="button" type="submit" id="payer-submit" disabled>Submit ticket request</button>
           <p class="form-status" id="payer-status" role="status" aria-live="polite"></p>
@@ -361,6 +365,7 @@
 
     function downloadTicket(ticket, qrDataUrl) {
       const customerName = escapeXml(ticket.customerName);
+      const whatsappNumber = escapeXml(ticket.whatsappNumber || '—');
       const reference = escapeXml(ticket.id.toUpperCase());
       const approved = ticket.status === 'approved' || ticket.status === 'used';
       const confirmation = approved ? 'PAYMENT CONFIRMED' : 'PAYMENT UNDER REVIEW';
@@ -379,13 +384,16 @@
         <text x="82" y="598" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Ticket</text>
         <text x="718" y="598" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">General admission</text>
         <path d="M82 622H718" stroke="#383838" stroke-width="2"/>
-        <text x="82" y="676" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Admissions</text>
-        <text x="718" y="676" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">1</text>
+        <text x="82" y="676" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">WhatsApp</text>
+        <text x="718" y="676" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">${whatsappNumber}</text>
         <path d="M82 700H718" stroke="#383838" stroke-width="2"/>
-        <text x="82" y="754" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">${approved ? 'Amount paid' : 'Ticket price'}</text>
-        <text x="718" y="754" fill="#ff3945" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">TZS ${Number(ticket.priceTzs).toLocaleString('en-US')}</text>
-        <rect x="82" y="800" width="636" height="270" rx="20" fill="#0a0a0a" stroke="#ff3945" stroke-width="2" stroke-dasharray="8 8"/>
-        <image x="232" y="820" width="336" height="230" href="${qrDataUrl}" preserveAspectRatio="xMidYMid meet"/>
+        <text x="82" y="754" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Admissions</text>
+        <text x="718" y="754" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">1</text>
+        <path d="M82 778H718" stroke="#383838" stroke-width="2"/>
+        <text x="82" y="832" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">${approved ? 'Amount paid' : 'Ticket price'}</text>
+        <text x="718" y="832" fill="#ff3945" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">TZS ${Number(ticket.priceTzs).toLocaleString('en-US')}</text>
+        <rect x="82" y="868" width="636" height="202" rx="20" fill="#0a0a0a" stroke="#ff3945" stroke-width="2" stroke-dasharray="8 8"/>
+        <image x="250" y="876" width="300" height="182" href="${qrDataUrl}" preserveAspectRatio="xMidYMid meet"/>
         <text x="400" y="1102" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="16" text-anchor="middle">Present this QR code at the festival entrance</text>
       </svg>`;
       const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
@@ -451,6 +459,7 @@
             rows.append(row);
           };
           addTicketRow('Booking reference', ticket.id.toUpperCase());
+          addTicketRow('WhatsApp number', ticket.whatsappNumber || '—');
           addTicketRow('Ticket', 'General admission');
           addTicketRow('Admissions', '1');
           addTicketRow(ticket.status === 'approved' || ticket.status === 'used' ? 'Amount paid' : 'Ticket price', `TZS ${ticket.priceTzs.toLocaleString('en-US')}`, 'amount');
@@ -605,6 +614,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             customerName: document.getElementById('payer-name').value.trim(),
+            whatsappNumber: document.getElementById('whatsapp-number').value.trim(),
             paymentReference: document.getElementById('payment-reference').value.trim()
           })
         });

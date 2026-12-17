@@ -115,7 +115,7 @@ test('public ticket requests require admin approval before a QR code is availabl
   const unauthenticatedRequest = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
+    body: JSON.stringify({ customerName: 'Ada Guest', whatsappNumber: '+255 712 345 678', paymentReference: 'TXN-12345' })
   });
   assert.equal(unauthenticatedRequest.status, 401);
 
@@ -123,19 +123,34 @@ test('public ticket requests require admin approval before a QR code is availabl
   const missingReference = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
-    body: JSON.stringify({ customerName: 'Ada Guest' })
+    body: JSON.stringify({ customerName: 'Ada Guest', whatsappNumber: '+255 712 345 678' })
   });
 
   assert.equal(missingReference.status, 400);
 
-  const requestResponse = await fetch(`${base}/api/requests`, {
+  const missingWhatsApp = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
     body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
   });
+  assert.equal(missingWhatsApp.status, 400);
+
+  const invalidWhatsApp = await fetch(`${base}/api/requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
+    body: JSON.stringify({ customerName: 'Ada Guest', whatsappNumber: 'not-a-number', paymentReference: 'TXN-12345' })
+  });
+  assert.equal(invalidWhatsApp.status, 400);
+
+  const requestResponse = await fetch(`${base}/api/requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
+    body: JSON.stringify({ customerName: 'Ada Guest', whatsappNumber: '+255 712 345 678', paymentReference: 'TXN-12345' })
+  });
   assert.equal(requestResponse.status, 201);
   const { ticket: request } = await requestResponse.json();
   assert.equal(request.status, 'pending');
+  assert.equal(request.whatsappNumber, '+255 712 345 678');
   assert.equal(request.priceTzs, 15000);
   assert.equal(request.paymentReference, 'TXN-12345');
   const supabaseInsert = fixtures.at(-1).supabaseRows[0];
@@ -145,6 +160,8 @@ test('public ticket requests require admin approval before a QR code is availabl
   assert.deepEqual(supabaseInsert.row, {
     PAYMENT_NUMBER: 'TXN-12345',
     PAYER_NAME: 'Ada Guest',
+    'NAME OF CUSTOMER': 'Ada Guest',
+    'WHATSAPP NUMBER': '+255 712 345 678',
     STATUS: 'pending'
   });
   const customerTickets = await fetch(`${base}/api/customer/tickets`, {
@@ -171,6 +188,8 @@ test('public ticket requests require admin approval before a QR code is availabl
   const publicHtml = await publicPage.text();
   assert.match(publicHtml, /href="\/CSS\.STYLE"/);
   assert.match(publicHtml, /id="customer-tickets"/);
+  assert.match(publicHtml, /id="whatsapp-number"/);
+  assert.match(publicHtml, /WhatsApp number/);
   assert.match(publicHtml, /Download ticket/);
   assert.match(publicHtml, /priceTzs\.toLocaleString/);
   const publicStylesheet = await fetch(`${base}/CSS.STYLE`);
@@ -180,6 +199,8 @@ test('public ticket requests require admin approval before a QR code is availabl
   assert.equal(dashboard.status, 200);
   const dashboardHtml = await dashboard.text();
   assert.match(dashboardHtml, /id="create-form"/);
+  assert.match(dashboardHtml, /name="whatsappNumber"/);
+  assert.match(dashboardHtml, /<th>WhatsApp<\/th>/);
   assert.match(dashboardHtml, /src="\/JSQR\.JS"/);
   assert.match(dashboardHtml, /class="customer-ticket"/);
   assert.match(dashboardHtml, /id="download-ticket"/);
@@ -234,7 +255,7 @@ test('payment requests fail clearly when Supabase is not configured', async () =
   const response = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
-    body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
+    body: JSON.stringify({ customerName: 'Ada Guest', whatsappNumber: '+255 712 345 678', paymentReference: 'TXN-12345' })
   });
   assert.equal(response.status, 503);
   assert.match((await response.json()).error, /Supabase is not configured/);
@@ -253,9 +274,15 @@ test('Supabase-backed account storage reports a migration error instead of a gen
 
 test('admin-created tickets have unique QR codes and can only be checked in once', async () => {
   const base = await startServer();
+  const missingWhatsApp = await adminFetch(base, '/api/tickets', {
+    method: 'POST',
+    body: JSON.stringify({ customerName: 'Guest One' })
+  });
+  assert.equal(missingWhatsApp.status, 400);
+
   const create = (customerName) => adminFetch(base, '/api/tickets', {
     method: 'POST',
-    body: JSON.stringify({ customerName })
+    body: JSON.stringify({ customerName, whatsappNumber: '+255712345678' })
   });
   const firstResponse = await create('Guest One');
   const secondResponse = await create('Guest Two');
@@ -287,7 +314,7 @@ test('ticket data and its audit history survive a server restart', async () => {
   const submitted = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
-    body: JSON.stringify({ customerName: 'Persistent Guest', paymentReference: 'TXN-PERSISTENT' })
+    body: JSON.stringify({ customerName: 'Persistent Guest', whatsappNumber: '0712345678', paymentReference: 'TXN-PERSISTENT' })
   });
   const { ticket: request } = await submitted.json();
   await adminFetch(base, `/api/requests/${request.id}`, {
@@ -300,6 +327,7 @@ test('ticket data and its audit history survive a server restart', async () => {
   const { tickets } = await response.json();
   const saved = tickets.find((ticket) => ticket.id === request.id);
   assert.equal(saved.customerName, 'Persistent Guest');
+  assert.equal(saved.whatsappNumber, '0712345678');
   assert.equal(saved.priceTzs, 15000);
   assert.equal(saved.status, 'approved');
   assert.deepEqual(saved.history.map((event) => event.action), ['request_submitted', 'request_approved']);
@@ -311,7 +339,7 @@ test('denied requests cannot be checked in', async () => {
   const request = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Cookie: customer.cookie },
-    body: JSON.stringify({ customerName: 'Guest Three', paymentReference: 'TXN-THREE' })
+    body: JSON.stringify({ customerName: 'Guest Three', whatsappNumber: '0712345678', paymentReference: 'TXN-THREE' })
   });
   const { ticket } = await request.json();
   const denial = await adminFetch(base, `/api/requests/${ticket.id}`, {

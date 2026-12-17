@@ -35,6 +35,9 @@
         <label class="field">Customer name
           <input name="customerName" type="text" maxlength="120" autocomplete="name" placeholder="Enter the guest's full name" required>
         </label>
+        <label class="field">WhatsApp phone number
+          <input name="whatsappNumber" type="tel" maxlength="24" autocomplete="tel" inputmode="tel" pattern="[+]?[0-9 ()-]{7,24}" title="Enter a valid phone number, including country code if possible." placeholder="For example, +255 712 345 678" required>
+        </label>
         <button class="button" type="submit">Create ticket</button>
         <p class="status" id="create-status" role="status" aria-live="polite"></p>
       </form>
@@ -47,7 +50,7 @@
       </div>
       <div class="card table-wrap">
         <table>
-          <thead><tr><th>Payer name</th><th>Transaction number</th><th>Requested</th><th>Status</th><th>Decision</th></tr></thead>
+          <thead><tr><th>Customer name</th><th>WhatsApp</th><th>Transaction number</th><th>Requested</th><th>Status</th><th>Decision</th></tr></thead>
           <tbody id="requests-list"></tbody>
         </table>
         <p class="empty-state" id="requests-empty" hidden>No requests to review.</p>
@@ -61,7 +64,7 @@
       </div>
       <div class="card table-wrap">
         <table>
-          <thead><tr><th>Customer</th><th>Created</th><th>Status</th><th>QR code</th></tr></thead>
+          <thead><tr><th>Customer</th><th>WhatsApp</th><th>Created</th><th>Status</th><th>QR code</th></tr></thead>
           <tbody id="tickets-list"></tbody>
         </table>
         <p class="empty-state" id="tickets-empty" hidden>No tickets yet.</p>
@@ -100,6 +103,7 @@
         <dl class="customer-ticket-rows">
           <div class="customer-ticket-row"><dt>Booking reference</dt><dd id="qr-reference"></dd></div>
           <div class="customer-ticket-row"><dt>Ticket</dt><dd>General admission</dd></div>
+          <div class="customer-ticket-row"><dt>WhatsApp</dt><dd id="qr-whatsapp"></dd></div>
           <div class="customer-ticket-row"><dt>Admissions</dt><dd>1</dd></div>
           <div class="customer-ticket-row amount"><dt id="qr-amount-label">Amount paid</dt><dd id="qr-amount"></dd></div>
         </dl>

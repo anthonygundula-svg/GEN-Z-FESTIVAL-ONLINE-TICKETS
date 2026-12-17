@@ -43,6 +43,7 @@ function safeTicket(ticket) {
   return {
     id: ticket.id,
     customerName: ticket.customerName,
+    whatsappNumber: ticket.whatsappNumber || '',
     priceTzs: TICKET_PRICE_TZS,
     paymentReference: ticket.paymentReference,
     source: ticket.source,
@@ -104,6 +105,12 @@ function validEmail(value) {
   return typeof value === 'string'
     && value.length <= 254
     && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function validWhatsAppNumber(value) {
+  if (typeof value !== 'string' || !/^\+?[0-9\s()-]+$/.test(value)) return false;
+  const digits = value.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
 }
 
 async function readJsonBody(req) {
@@ -491,12 +498,16 @@ function createServer({
       if (!account) return jsonResponse(res, 401, { error: 'Sign in before submitting your payment details.' });
       const body = await readJsonBody(req);
       const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
+      const whatsappNumber = typeof body.whatsappNumber === 'string' ? body.whatsappNumber.trim() : '';
       const paymentReference = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';
       if (!supabaseUrl || !supabaseServiceRoleKey) {
         return jsonResponse(res, 503, { error: 'Payment submissions are temporarily unavailable because Supabase is not configured.' });
       }
       if (customerName.length < 2 || customerName.length > 120) {
         return jsonResponse(res, 400, { error: 'Enter a customer name between 2 and 120 characters.' });
+      }
+      if (!validWhatsAppNumber(whatsappNumber)) {
+        return jsonResponse(res, 400, { error: 'Enter a valid WhatsApp phone number with 7 to 15 digits.' });
       }
       if (paymentReference.length < 1 || paymentReference.length > 100) {
         return jsonResponse(res, 400, { error: 'Enter a payment transaction number between 1 and 100 characters.' });
@@ -515,6 +526,8 @@ function createServer({
           body: JSON.stringify({
             PAYMENT_NUMBER: paymentReference,
             PAYER_NAME: customerName,
+            'NAME OF CUSTOMER': customerName,
+            'WHATSAPP NUMBER': whatsappNumber,
             STATUS: 'pending'
           }),
           signal: AbortSignal.timeout(10000)
@@ -534,6 +547,7 @@ function createServer({
           id: randomUUID(),
           customerAccountId: account.id,
           customerName,
+          whatsappNumber,
           paymentReference,
           source: 'request',
           status: 'pending',
@@ -562,14 +576,19 @@ function createServer({
     if (pathname === '/api/tickets' && method === 'POST') {
       const body = await readJsonBody(req);
       const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
+      const whatsappNumber = typeof body.whatsappNumber === 'string' ? body.whatsappNumber.trim() : '';
       if (customerName.length < 2 || customerName.length > 120) {
         return jsonResponse(res, 400, { error: 'Enter a customer name between 2 and 120 characters.' });
+      }
+      if (!validWhatsAppNumber(whatsappNumber)) {
+        return jsonResponse(res, 400, { error: 'Enter a valid WhatsApp phone number with 7 to 15 digits.' });
       }
       const ticket = await updateTickets((tickets) => {
         const now = new Date().toISOString();
         const created = {
           id: randomUUID(),
           customerName,
+          whatsappNumber,
           source: 'admin',
           status: 'approved',
           createdAt: now,

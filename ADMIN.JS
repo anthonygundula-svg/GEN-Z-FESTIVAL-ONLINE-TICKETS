@@ -64,6 +64,7 @@ async function loadTickets() {
   for (const ticket of requests) {
     const row = document.createElement('tr');
     addCell(row, ticket.customerName);
+    addCell(row, ticket.whatsappNumber || '—');
     addCell(row, ticket.paymentReference || '—');
     addCell(row, dateLabel(ticket.createdAt));
     addBadge(addCell(row, ''), ticket.status);
@@ -83,6 +84,7 @@ async function loadTickets() {
   for (const ticket of tickets) {
     const row = document.createElement('tr');
     addCell(row, ticket.customerName);
+    addCell(row, ticket.whatsappNumber || '—');
     addCell(row, dateLabel(ticket.createdAt));
     addBadge(addCell(row, ''), ticket.status);
     const actions = document.createElement('td');
@@ -101,6 +103,7 @@ async function showQr(id) {
     : ticket.status === 'pending' ? 'Payment under review' : 'Payment not approved';
   document.getElementById('qr-greeting').textContent = `Hello ${ticket.customerName}, your ticket ${approved ? 'is ready' : 'request is being processed'}.`;
   document.getElementById('qr-reference').textContent = ticket.id.toUpperCase();
+  document.getElementById('qr-whatsapp').textContent = ticket.whatsappNumber || '—';
   document.getElementById('qr-amount-label').textContent = approved ? 'Amount paid' : 'Ticket price';
   document.getElementById('qr-amount').textContent = `TZS ${ticket.priceTzs.toLocaleString('en-US')}`;
   const image = document.getElementById('qr-image');
@@ -186,8 +189,10 @@ document.getElementById('create-form').addEventListener('submit', async (event) 
   button.disabled = true;
   status.textContent = '';
   try {
-    const customerName = new FormData(form).get('customerName').trim();
-    const { ticket } = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ customerName }) });
+    const formData = new FormData(form);
+    const customerName = formData.get('customerName').trim();
+    const whatsappNumber = formData.get('whatsappNumber').trim();
+    const { ticket } = await api('/api/tickets', { method: 'POST', body: JSON.stringify({ customerName, whatsappNumber }) });
     form.reset();
     status.textContent = `Ticket created for ${ticket.customerName}.`;
     await loadTickets();
