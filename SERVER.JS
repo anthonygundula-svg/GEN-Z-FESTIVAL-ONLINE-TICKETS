@@ -22,6 +22,7 @@ const SESSION_COOKIE = 'festival_session';
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const DUMMY_PASSWORD_SALT = 'festival-account-login-check';
 const SUPABASE_PAYMENTS_TABLE = 'GEN Z FESTIVAL PAYMENTS';
+const TICKET_PRICE_TZS = 15000;
 const QR_DECODER_PATH = path.relative(ROOT, require.resolve('jsqr'));
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -42,6 +43,7 @@ function safeTicket(ticket) {
   return {
     id: ticket.id,
     customerName: ticket.customerName,
+    priceTzs: TICKET_PRICE_TZS,
     paymentReference: ticket.paymentReference,
     source: ticket.source,
     status: ticket.status,

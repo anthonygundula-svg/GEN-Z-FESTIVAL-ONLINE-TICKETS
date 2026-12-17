@@ -3,21 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101117">
+  <meta name="theme-color" content="#090809">
   <title>GEN Z FESTIVAL | Tickets</title>
   <link rel="stylesheet" href="/CSS.STYLE">
   <style>
     :root {
       color-scheme: dark;
-      --ink: #f7f4ed;
-      --muted: #b8b5c3;
-      --surface: #191923;
-      --surface-light: #222230;
+      --ink: #f8f5f5;
+      --muted: #aaa0a2;
+      --surface: #171315;
+      --surface-light: #241a1c;
       --line: rgba(255, 255, 255, .12);
-      --lime: #d7fb62;
-      --pink: #ff6b9d;
-      --purple: #a68bff;
-      --page: #101117;
+      --lime: #ff3945;
+      --pink: #ff727b;
+      --purple: #ff9a9f;
+      --page: #090809;
       font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
 
@@ -53,8 +53,8 @@
       overflow: hidden;
       padding: clamp(64px, 10vw, 122px) 0 76px;
       background:
-        radial-gradient(ellipse at 80% 18%, rgba(166, 139, 255, .23), transparent 34%),
-        radial-gradient(ellipse at 12% 72%, rgba(255, 107, 157, .14), transparent 34%);
+        radial-gradient(ellipse at 80% 18%, rgba(255, 57, 69, .18), transparent 34%),
+        radial-gradient(ellipse at 12% 72%, rgba(128, 24, 31, .17), transparent 34%);
     }
     .hero::after {
       position: absolute;
@@ -62,9 +62,9 @@
       right: -70px;
       width: 300px;
       height: 300px;
-      border: 1px solid rgba(215, 251, 98, .16);
+      border: 1px solid rgba(255, 57, 69, .2);
       border-radius: 50%;
-      box-shadow: 0 0 0 34px rgba(215, 251, 98, .025), 0 0 0 68px rgba(215, 251, 98, .02);
+      box-shadow: 0 0 0 34px rgba(255, 57, 69, .03), 0 0 0 68px rgba(255, 57, 69, .02);
       content: "";
       pointer-events: none;
     }
@@ -87,7 +87,7 @@
       padding: 11px 15px;
       border: 1px solid var(--line);
       border-radius: 12px;
-      background: rgba(25, 25, 35, .76);
+      background: rgba(18, 14, 15, .88);
     }
     .detail-label { display: block; color: var(--muted); font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; }
     .detail-value { font-size: .94rem; font-weight: 700; }
@@ -99,11 +99,12 @@
       padding: 11px 20px;
       border: 0;
       border-radius: 999px;
-      background: var(--lime);
-      color: #17190f;
+      background: linear-gradient(135deg, #ff4a54, #d91f2d);
+      color: #fff;
       font-weight: 850;
       text-decoration: none;
       cursor: pointer;
+      box-shadow: 0 5px 16px rgba(217, 31, 45, .2);
       transition: transform .18s ease, filter .18s ease;
     }
     .button:hover { filter: brightness(1.06); transform: translateY(-2px); }
@@ -120,8 +121,8 @@
     .customer-tickets-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
     .customer-tickets-heading h3 { margin: 0; }
     .customer-ticket-list { display: grid; gap: 12px; }
-    .customer-ticket { overflow: hidden; border: 1px solid rgba(255, 57, 69, .65); border-radius: 20px; background: #101010; box-shadow: 0 18px 48px rgba(0, 0, 0, .35); }
-    .customer-ticket-banner { padding: clamp(22px, 5vw, 36px); border-bottom: 3px solid var(--lime); background: linear-gradient(145deg, #1a090b, #090909 72%); }
+    .customer-ticket { overflow: hidden; border: 2px solid rgba(255, 57, 69, .75); border-radius: 20px; background: #171717; box-shadow: 0 18px 48px rgba(0, 0, 0, .35); }
+    .customer-ticket-banner { padding: clamp(22px, 5vw, 36px); border-bottom: 3px solid var(--lime); background: linear-gradient(145deg, #25090c, #090909 72%); }
     .customer-ticket-brand { margin: 0 0 24px; color: var(--lime); font-size: .82rem; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; }
     .customer-ticket-confirmation { margin: 0 0 12px; color: var(--muted); font-size: .76rem; font-weight: 750; letter-spacing: .2em; text-transform: uppercase; }
     .customer-ticket-event { margin: 0; color: var(--ink); font-size: clamp(1.7rem, 6vw, 2.5rem); font-weight: 950; letter-spacing: -.055em; line-height: 1.05; }
@@ -133,8 +134,9 @@
     .customer-ticket-row dt { color: var(--muted); }
     .customer-ticket-row dd { margin: 0; font-weight: 750; text-align: right; overflow-wrap: anywhere; }
     .customer-ticket-row.amount dd { color: var(--lime); font-size: 1.1rem; }
-    .customer-ticket-qr-frame { display: grid; place-items: center; margin-top: 24px; padding: clamp(16px, 5vw, 28px); border: 1px dashed rgba(255, 57, 69, .7); border-radius: 16px; background: #0a0a0a; }
+    .customer-ticket-qr-frame { display: grid; justify-items: center; gap: 18px; margin-top: 24px; padding: clamp(16px, 5vw, 28px); border: 1px dashed rgba(255, 57, 69, .7); border-radius: 16px; background: #0a0a0a; }
     .customer-ticket-qr { display: block; width: min(260px, 100%); border-radius: 8px; background: white; }
+    .customer-ticket-download { width: 100%; }
     .customer-ticket-pending, .customer-ticket-denied { margin: 20px 0 0; padding: 14px 16px; border-left: 3px solid var(--lime); border-radius: 0 10px 10px 0; background: var(--surface-light); color: var(--muted); }
     .customer-ticket-denied { border-color: var(--pink); }
     .mode-switch { display: inline-flex; gap: 5px; padding: 5px; margin-bottom: 22px; border: 1px solid var(--line); border-radius: 999px; background: var(--page); }
@@ -162,7 +164,7 @@
     .ticket-card::after { position: absolute; top: -50px; right: -45px; width: 160px; height: 160px; border: 1px solid rgba(255,255,255,.1); border-radius: 50%; content: ""; }
     .ticket-card h3 { margin-bottom: 8px; font-size: 1.35rem; }
     .ticket-card p { margin-bottom: 0; color: var(--muted); }
-    .price-card { display: flex; flex-direction: column; justify-content: center; border-color: rgba(215, 251, 98, .4); background: linear-gradient(145deg, #252b1d, var(--surface) 72%); }
+    .price-card { display: flex; flex-direction: column; justify-content: center; border-color: rgba(255, 57, 69, .4); background: linear-gradient(145deg, #30191c, var(--surface) 72%); }
     .price-label { color: var(--muted); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
     .price { margin: 3px 0 0; color: var(--lime); font-size: clamp(2.2rem, 6vw, 3.2rem); font-weight: 900; letter-spacing: -.06em; line-height: 1.15; }
     .currency { font-size: 1rem; letter-spacing: .03em; }
@@ -347,6 +349,56 @@
       }
     }
 
+    function escapeXml(value) {
+      return String(value).replace(/[<>&'"]/g, (character) => ({
+        '<': '&lt;',
+        '>': '&gt;',
+        '&': '&amp;',
+        "'": '&apos;',
+        '"': '&quot;'
+      })[character]);
+    }
+
+    function downloadTicket(ticket, qrDataUrl) {
+      const customerName = escapeXml(ticket.customerName);
+      const reference = escapeXml(ticket.id.toUpperCase());
+      const approved = ticket.status === 'approved' || ticket.status === 'used';
+      const confirmation = approved ? 'PAYMENT CONFIRMED' : 'PAYMENT UNDER REVIEW';
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1160" viewBox="0 0 800 1160">
+        <rect width="800" height="1160" fill="#090909"/>
+        <rect x="28" y="24" width="744" height="1112" rx="34" fill="#171717" stroke="#ff3945" stroke-width="4"/>
+        <text x="82" y="102" fill="#ff3945" font-family="Arial,sans-serif" font-size="26" font-weight="700" letter-spacing="8">GEN Z FESTIVAL</text>
+        <text x="82" y="178" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="19" font-weight="700" letter-spacing="5">${confirmation}</text>
+        <text x="82" y="250" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="54" font-weight="800">GEN Z FESTIVAL</text>
+        <path d="M30 304H770" stroke="#ff3945" stroke-width="4"/>
+        <text x="82" y="382" fill="#ff3945" font-family="Arial,sans-serif" font-size="20" font-weight="700" letter-spacing="4">ADMISSION TICKET</text>
+        <text x="82" y="438" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="30" textLength="636" lengthAdjust="spacingAndGlyphs">Hello ${customerName}, your ticket is ready.</text>
+        <text x="82" y="520" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Booking reference</text>
+        <text x="718" y="520" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="18" text-anchor="end">${reference}</text>
+        <path d="M82 544H718" stroke="#383838" stroke-width="2"/>
+        <text x="82" y="598" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Ticket</text>
+        <text x="718" y="598" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">General admission</text>
+        <path d="M82 622H718" stroke="#383838" stroke-width="2"/>
+        <text x="82" y="676" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Admissions</text>
+        <text x="718" y="676" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">1</text>
+        <path d="M82 700H718" stroke="#383838" stroke-width="2"/>
+        <text x="82" y="754" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">${approved ? 'Amount paid' : 'Ticket price'}</text>
+        <text x="718" y="754" fill="#ff3945" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">TZS ${Number(ticket.priceTzs).toLocaleString('en-US')}</text>
+        <rect x="82" y="800" width="636" height="270" rx="20" fill="#0a0a0a" stroke="#ff3945" stroke-width="2" stroke-dasharray="8 8"/>
+        <image x="232" y="820" width="336" height="230" href="${qrDataUrl}" preserveAspectRatio="xMidYMid meet"/>
+        <text x="400" y="1102" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="16" text-anchor="middle">Present this QR code at the festival entrance</text>
+      </svg>`;
+      const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `gen-z-festival-ticket-${ticket.id.slice(0, 8)}.svg`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
     async function loadCustomerTickets() {
       customerTicketStatus.textContent = 'Loading your tickets…';
       customerTicketList.replaceChildren();
@@ -401,7 +453,7 @@
           addTicketRow('Booking reference', ticket.id.toUpperCase());
           addTicketRow('Ticket', 'General admission');
           addTicketRow('Admissions', '1');
-          addTicketRow(ticket.status === 'approved' || ticket.status === 'used' ? 'Amount paid' : 'Ticket price', 'TZS 15,000', 'amount');
+          addTicketRow(ticket.status === 'approved' || ticket.status === 'used' ? 'Amount paid' : 'Ticket price', `TZS ${ticket.priceTzs.toLocaleString('en-US')}`, 'amount');
           details.append(ticketType, greeting, rows);
 
           if (ticket.qrCode) {
@@ -415,7 +467,12 @@
               image.alt = `Ticket QR code for ${ticket.customerName}`;
               const qrFrame = document.createElement('div');
               qrFrame.className = 'customer-ticket-qr-frame';
-              qrFrame.append(image);
+              const downloadButton = document.createElement('button');
+              downloadButton.className = 'button customer-ticket-download';
+              downloadButton.type = 'button';
+              downloadButton.textContent = 'Download ticket';
+              downloadButton.addEventListener('click', () => downloadTicket(ticket, qrResult.dataUrl));
+              qrFrame.append(image, downloadButton);
               details.append(qrFrame);
             } catch (error) {
               const qrError = document.createElement('p');

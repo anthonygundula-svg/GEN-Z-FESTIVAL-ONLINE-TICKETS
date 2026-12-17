@@ -1,6 +1,6 @@
 # GEN-Z Festival tickets
 
-Customers must sign in before submitting a payment request. Each request is linked to that account, appears in its customer area, and shows its QR code there after an admin approves it. Requests are saved in Supabase and the local ticket store. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
+Customers must sign in before submitting a payment request. Each request is linked to that account, appears in its customer area, and shows its ticket with a QR code and download button after an admin approves it. Tickets use the GEN Z FESTIVAL black-and-red design and show the fixed TZS 15,000 price. Requests are saved in Supabase and the local ticket store. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
 
 ## Run locally
 
@@ -9,7 +9,7 @@ Customers must sign in before submitting a payment request. Each request is link
 3. Run `npm install`, then `npm start`.
 4. Open `http://localhost:3000` for the event page or `http://localhost:3000/admin` for the dashboard. The browser will ask for the admin username (`admin`) and password.
 
-Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so approvals and check-ins survive restarts. Set `DATA_FILE` to change the location.
+The customer pages and authenticated admin dashboard use the same Node server and ticket store. Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so requests, approvals, and check-ins survive restarts. Set `DATA_FILE` to change the location. The Render configuration mounts its persistent disk at `/var/data` and stores tickets there.
 
 Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the server environment to enable payment submissions. The server inserts `PAYMENT_NUMBER`, `PAYER_NAME`, and `STATUS` (`pending`) into the `GEN Z FESTIVAL PAYMENTS` table. Configure both values in Render's environment settings; keep the service-role key private and never expose it to browser code. Submissions return an error if Supabase is not configured or the insert fails.
 

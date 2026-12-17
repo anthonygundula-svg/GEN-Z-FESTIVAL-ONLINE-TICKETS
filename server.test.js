@@ -112,6 +112,7 @@ test('public ticket requests require admin approval before a QR code is availabl
   assert.equal(requestResponse.status, 201);
   const { ticket: request } = await requestResponse.json();
   assert.equal(request.status, 'pending');
+  assert.equal(request.priceTzs, 15000);
   assert.equal(request.paymentReference, 'TXN-12345');
   const supabaseInsert = fixtures.at(-1).supabaseRows[0];
   assert.equal(supabaseInsert.method, 'POST');
@@ -146,6 +147,8 @@ test('public ticket requests require admin approval before a QR code is availabl
   const publicHtml = await publicPage.text();
   assert.match(publicHtml, /href="\/CSS\.STYLE"/);
   assert.match(publicHtml, /id="customer-tickets"/);
+  assert.match(publicHtml, /Download ticket/);
+  assert.match(publicHtml, /priceTzs\.toLocaleString/);
   const publicStylesheet = await fetch(`${base}/CSS.STYLE`);
   assert.equal(publicStylesheet.headers.get('content-type'), 'text/css; charset=utf-8');
   assert.match(await publicStylesheet.text(), /--page: #090809/);
@@ -163,6 +166,7 @@ test('public ticket requests require admin approval before a QR code is availabl
   const listedRequests = await adminFetch(base, '/api/tickets');
   const { tickets } = await listedRequests.json();
   assert.equal(tickets.find((ticket) => ticket.id === request.id).paymentReference, 'TXN-12345');
+  assert.equal(tickets.find((ticket) => ticket.id === request.id).priceTzs, 15000);
 
   const qrBeforeApproval = await adminFetch(base, `/api/tickets/${request.id}/qr`);
   assert.equal(qrBeforeApproval.status, 409);
@@ -218,6 +222,8 @@ test('admin-created tickets have unique QR codes and can only be checked in once
   const first = (await firstResponse.json()).ticket;
   const second = (await secondResponse.json()).ticket;
   assert.notEqual(first.id, second.id);
+  assert.equal(first.priceTzs, 15000);
+  assert.equal(second.priceTzs, 15000);
   assert.equal(first.status, 'approved');
 
   const checks = await Promise.all([first.id, first.id].map((ticketId) => adminFetch(base, '/api/check-ins', {
@@ -252,6 +258,7 @@ test('ticket data and its audit history survive a server restart', async () => {
   const { tickets } = await response.json();
   const saved = tickets.find((ticket) => ticket.id === request.id);
   assert.equal(saved.customerName, 'Persistent Guest');
+  assert.equal(saved.priceTzs, 15000);
   assert.equal(saved.status, 'approved');
   assert.deepEqual(saved.history.map((event) => event.action), ['request_submitted', 'request_approved']);
 });
