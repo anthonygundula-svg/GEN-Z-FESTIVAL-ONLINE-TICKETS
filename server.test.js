@@ -52,14 +52,22 @@ afterEach(async () => {
 
 test('public ticket requests require admin approval before a QR code is available', async () => {
   const base = await startServer();
-  const requestResponse = await fetch(`${base}/api/requests`, {
+  const missingReference = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ customerName: 'Ada Guest' })
   });
+  assert.equal(missingReference.status, 400);
+
+  const requestResponse = await fetch(`${base}/api/requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
+  });
   assert.equal(requestResponse.status, 201);
   const { ticket: request } = await requestResponse.json();
   assert.equal(request.status, 'pending');
+  assert.equal(request.paymentReference, 'TXN-12345');
 
   const unauthenticated = await fetch(`${base}/api/tickets`);
   assert.equal(unauthenticated.status, 401);
@@ -74,6 +82,9 @@ test('public ticket requests require admin approval before a QR code is availabl
   assert.equal(dashboard.status, 200);
   assert.match(await dashboard.text(), /id="create-form"/);
   assert.equal((await adminFetch(base, '/ADMIN.JS')).status, 200);
+  const listedRequests = await adminFetch(base, '/api/tickets');
+  const { tickets } = await listedRequests.json();
+  assert.equal(tickets.find((ticket) => ticket.id === request.id).paymentReference, 'TXN-12345');
 
   const qrBeforeApproval = await adminFetch(base, `/api/tickets/${request.id}/qr`);
   assert.equal(qrBeforeApproval.status, 409);
@@ -132,7 +143,7 @@ test('ticket data and its audit history survive a server restart', async () => {
   const submitted = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ customerName: 'Persistent Guest' })
+    body: JSON.stringify({ customerName: 'Persistent Guest', paymentReference: 'TXN-PERSISTENT' })
   });
   const { ticket: request } = await submitted.json();
   await adminFetch(base, `/api/requests/${request.id}`, {
@@ -154,7 +165,7 @@ test('denied requests cannot be checked in', async () => {
   const request = await fetch(`${base}/api/requests`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ customerName: 'Guest Three' })
+    body: JSON.stringify({ customerName: 'Guest Three', paymentReference: 'TXN-THREE' })
   });
   const { ticket } = await request.json();
   const denial = await adminFetch(base, `/api/requests/${ticket.id}`, {

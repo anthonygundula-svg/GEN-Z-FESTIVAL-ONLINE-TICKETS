@@ -37,6 +37,7 @@ function safeTicket(ticket) {
   return {
     id: ticket.id,
     customerName: ticket.customerName,
+    paymentReference: ticket.paymentReference,
     source: ticket.source,
     status: ticket.status,
     createdAt: ticket.createdAt,
@@ -196,14 +197,19 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
     if (pathname === '/api/requests' && method === 'POST') {
       const body = await readJsonBody(req);
       const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
+      const paymentReference = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';
       if (customerName.length < 2 || customerName.length > 120) {
         return jsonResponse(res, 400, { error: 'Enter a customer name between 2 and 120 characters.' });
+      }
+      if (paymentReference.length < 1 || paymentReference.length > 100) {
+        return jsonResponse(res, 400, { error: 'Enter a payment transaction number between 1 and 100 characters.' });
       }
       const ticket = await updateTickets((tickets) => {
         const now = new Date().toISOString();
         const request = {
           id: randomUUID(),
           customerName,
+          paymentReference,
           source: 'request',
           status: 'pending',
           createdAt: now,

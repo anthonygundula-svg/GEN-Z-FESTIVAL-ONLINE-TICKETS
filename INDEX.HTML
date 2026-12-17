@@ -132,6 +132,7 @@
       color: var(--ink);
     }
     .field input::placeholder { color: #777586; }
+    .payer-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .fine-print, .form-status { margin: 16px 0 0; color: var(--muted); font-size: .84rem; }
     .form-status { min-height: 1.5em; color: var(--lime); }
 
@@ -161,7 +162,7 @@
       .event-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .detail { min-width: 0; }
       .section { padding: 42px 0; }
-      .ticket-grid, .payment-layout { grid-template-columns: 1fr; }
+      .ticket-grid, .payment-layout, .payer-fields { grid-template-columns: 1fr; }
     }
     @media (max-width: 390px) {
       .nav { gap: 9px; }
@@ -250,7 +251,7 @@
       <div class="section-heading">
         <p class="eyebrow">Complete your booking</p>
         <h2 id="payment-title">Payment details</h2>
-        <p>Send the ticket payment to the number below, then enter the full name used for the payment.</p>
+        <p>Send the ticket payment to the number below, then enter the transaction number and payer's full name.</p>
       </div>
       <div class="payment-layout">
         <div class="card">
@@ -260,11 +261,17 @@
           <p class="payment-note">Ticket price: <strong>15,000 TZS</strong>. Keep your payment confirmation; the organizer will review your request and approve or deny it.</p>
         </div>
         <form class="card form-grid" id="payer-form">
-          <div class="field">
-            <label for="payer-name">Jina kamili la mlipaji (Payer's full name)</label>
-            <input id="payer-name" name="payer-name" type="text" autocomplete="name" placeholder="Enter the name used for payment" required>
+          <div class="payer-fields">
+            <div class="field">
+              <label for="payment-reference">Payment transaction number</label>
+              <input id="payment-reference" name="payment-reference" type="text" maxlength="100" autocomplete="off" placeholder="Enter your transaction number" required>
+            </div>
+            <div class="field">
+              <label for="payer-name">Jina la mlipaji (Payer's name)</label>
+              <input id="payer-name" name="payer-name" type="text" maxlength="120" autocomplete="name" placeholder="Enter the name used for payment" required>
+            </div>
           </div>
-          <p class="fine-print">Enter the payer's name exactly as it appears on the payment confirmation.</p>
+          <p class="fine-print">Enter the transaction number and payer's name exactly as they appear on the payment confirmation.</p>
           <button class="button" type="submit" id="payer-submit">Submit ticket request</button>
           <p class="form-status" id="payer-status" role="status" aria-live="polite"></p>
         </form>
@@ -326,7 +333,10 @@
         const response = await fetch('/api/requests', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ customerName: document.getElementById('payer-name').value.trim() })
+          body: JSON.stringify({
+            customerName: document.getElementById('payer-name').value.trim(),
+            paymentReference: document.getElementById('payment-reference').value.trim()
+          })
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Could not submit the request.');

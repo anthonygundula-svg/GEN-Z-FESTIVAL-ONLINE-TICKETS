@@ -63,6 +63,7 @@ async function loadTickets() {
   for (const ticket of requests) {
     const row = document.createElement('tr');
     addCell(row, ticket.customerName);
+    addCell(row, ticket.paymentReference || '—');
     addCell(row, dateLabel(ticket.createdAt));
     addBadge(addCell(row, ''), ticket.status);
     const actions = document.createElement('td');
