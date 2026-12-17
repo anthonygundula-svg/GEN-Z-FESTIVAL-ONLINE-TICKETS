@@ -1,3 +1,16 @@
+# Local environment and secrets; keep the example template tracked.
 .env
-node_modules/
+.env.*
+!.ENV.EXAMPLE
+
+# Persistent ticket records and atomic-write leftovers.
 data/
+*.tmp
+
+# Dependencies, generated output, logs, and OS metadata.
+node_modules/
+coverage/
+dist/
+*.log
+npm-debug.log*
+.DS_Store

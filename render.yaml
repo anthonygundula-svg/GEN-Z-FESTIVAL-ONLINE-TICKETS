@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: gen-z-festival-tickets
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: node SERVER.JS
+    healthCheckPath: /
+    autoDeploy: true
+    disk:
+      name: ticket-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: DATA_FILE
+        value: /var/data/tickets.json

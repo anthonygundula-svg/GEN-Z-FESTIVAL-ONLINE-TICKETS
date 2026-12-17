@@ -1,1 +1,66 @@
 
+/* Red and black festival theme for the public ticket page. */
+:root {
+  --ink: #f8f5f5;
+  --muted: #aaa0a2;
+  --surface: #171315;
+  --surface-light: #241a1c;
+  --line: rgba(255, 255, 255, .1);
+  --lime: #ff3945;
+  --pink: #ff727b;
+  --purple: #ff9a9f;
+  --page: #090809;
+}
+
+body {
+  background:
+    radial-gradient(ellipse at 50% -14%, rgba(116, 17, 25, .22), transparent 55%),
+    var(--page);
+}
+
+.hero {
+  background:
+    radial-gradient(ellipse at 80% 18%, rgba(255, 57, 69, .18), transparent 34%),
+    radial-gradient(ellipse at 12% 72%, rgba(128, 24, 31, .17), transparent 34%);
+}
+
+.hero::after {
+  border-color: rgba(255, 57, 69, .2);
+  box-shadow: 0 0 0 34px rgba(255, 57, 69, .03), 0 0 0 68px rgba(255, 57, 69, .02);
+}
+
+.detail,
+.field input {
+  background: rgba(18, 14, 15, .88);
+}
+
+.button {
+  background: linear-gradient(135deg, #ff4a54, #d91f2d);
+  color: #fff;
+  box-shadow: 0 5px 16px rgba(217, 31, 45, .2);
+}
+
+.button:hover {
+  filter: brightness(1.12);
+}
+
+.mode-switch {
+  background: #100e0f;
+}
+
+.mode-button[aria-pressed="true"] {
+  background: #2a1b1e;
+}
+
+.card {
+  background: linear-gradient(145deg, rgba(255, 255, 255, .025), transparent 45%), var(--surface);
+}
+
+.price-card {
+  border-color: rgba(255, 57, 69, .38);
+  background: linear-gradient(145deg, #30191c, var(--surface) 72%);
+}
+
+.payment-note {
+  background: var(--surface-light);
+}

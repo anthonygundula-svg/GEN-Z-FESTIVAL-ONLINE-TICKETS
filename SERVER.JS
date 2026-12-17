@@ -4,6 +4,18 @@ const path = require('node:path');
 const { randomUUID, timingSafeEqual } = require('node:crypto');
 const QRCode = require('qrcode');
 
+/*
+ * Setup:
+ * 1. Run `npm install`.
+ * 2. Copy `.ENV.EXAMPLE` to `.env` and set a private ADMIN_PASSWORD.
+ * 3. Run `npm start`; visit `/admin` to manage tickets.
+ *
+ * Persistence: requests, ticket IDs, decisions, and check-in history are
+ * written to DATA_FILE (default: `data/tickets.json`). Keep that file on
+ * persistent storage and back it up. QR images are regenerated from each
+ * saved ticket ID. The JSON store is for one server process; use a shared
+ * database before running multiple server instances.
+ */
 const ROOT = __dirname;
 const MAX_BODY_BYTES = 16 * 1024;
 const MIME_TYPES = {
@@ -29,8 +41,17 @@ function safeTicket(ticket) {
     status: ticket.status,
     createdAt: ticket.createdAt,
     updatedAt: ticket.updatedAt,
+    reviewedAt: ticket.reviewedAt,
+    reviewedDecision: ticket.reviewedDecision,
+    checkedInAt: ticket.checkedInAt,
+    history: ticket.history || [],
     qrCode: ticket.status === 'approved' || ticket.status === 'used'
   };
+}
+
+function recordEvent(ticket, action, actor, at) {
+  ticket.history ||= [];
+  ticket.history.push({ action, actor, at });
 }
 
 function passwordMatches(header, expectedPassword) {
@@ -166,7 +187,10 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
       return serveFile(res, pathname.slice(1), MIME_TYPES[path.extname(pathname).toLowerCase()]);
     }
     if (pathname === '/CSS.STYLE' || pathname === '/CUSTOMER.HTML' || pathname === '/CUSTOMER.JS') {
-      return serveFile(res, pathname.slice(1), MIME_TYPES[path.extname(pathname).toLowerCase()] || 'text/plain; charset=utf-8');
+      const contentType = pathname === '/CSS.STYLE'
+        ? MIME_TYPES['.css']
+        : MIME_TYPES[path.extname(pathname).toLowerCase()] || 'text/plain; charset=utf-8';
+      return serveFile(res, pathname.slice(1), contentType);
     }
 
     if (pathname === '/api/requests' && method === 'POST') {
@@ -177,7 +201,15 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
       }
       const ticket = await updateTickets((tickets) => {
         const now = new Date().toISOString();
-        const request = { id: randomUUID(), customerName, source: 'request', status: 'pending', createdAt: now, updatedAt: now };
+        const request = {
+          id: randomUUID(),
+          customerName,
+          source: 'request',
+          status: 'pending',
+          createdAt: now,
+          updatedAt: now,
+          history: [{ action: 'request_submitted', actor: 'customer', at: now }]
+        };
         tickets.push(request);
         return safeTicket(request);
       });
@@ -204,7 +236,15 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
       }
       const ticket = await updateTickets((tickets) => {
         const now = new Date().toISOString();
-        const created = { id: randomUUID(), customerName, source: 'admin', status: 'approved', createdAt: now, updatedAt: now };
+        const created = {
+          id: randomUUID(),
+          customerName,
+          source: 'admin',
+          status: 'approved',
+          createdAt: now,
+          updatedAt: now,
+          history: [{ action: 'ticket_created', actor: 'admin', at: now }]
+        };
         tickets.push(created);
         return safeTicket(created);
       });
@@ -223,6 +263,9 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
         if (ticket.status !== 'pending') return { error: 'This request has already been reviewed.', status: 409 };
         ticket.status = body.decision === 'approve' ? 'approved' : 'denied';
         ticket.updatedAt = new Date().toISOString();
+        ticket.reviewedAt = ticket.updatedAt;
+        ticket.reviewedDecision = body.decision;
+        recordEvent(ticket, body.decision === 'approve' ? 'request_approved' : 'request_denied', 'admin', ticket.updatedAt);
         return { ticket: safeTicket(ticket) };
       });
       return result.error
@@ -252,6 +295,8 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
         if (ticket.status !== 'approved') return { error: 'This ticket is not approved.', status: 409 };
         ticket.status = 'used';
         ticket.updatedAt = new Date().toISOString();
+        ticket.checkedInAt = ticket.updatedAt;
+        recordEvent(ticket, 'ticket_checked_in', 'admin', ticket.checkedInAt);
         return { ticket: safeTicket(ticket) };
       });
       return result.error

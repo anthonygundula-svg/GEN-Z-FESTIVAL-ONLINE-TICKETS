@@ -10,13 +10,25 @@ const adminAuthorization = `Basic ${Buffer.from('admin:festival-test-password').
 
 async function startServer() {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'festival-tickets-'));
+  const dataFile = path.join(directory, 'tickets.json');
   const server = createServer({
     adminPassword: 'festival-test-password',
-    dataFile: path.join(directory, 'tickets.json')
+    dataFile
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  fixtures.push({ directory, server });
+  fixtures.push({ directory, dataFile, server });
   const address = server.address();
+  return `http://127.0.0.1:${address.port}`;
+}
+
+async function restartServer(fixture) {
+  await new Promise((resolve, reject) => fixture.server.close((error) => error ? reject(error) : resolve()));
+  fixture.server = createServer({
+    adminPassword: 'festival-test-password',
+    dataFile: fixture.dataFile
+  });
+  await new Promise((resolve) => fixture.server.listen(0, '127.0.0.1', resolve));
+  const address = fixture.server.address();
   return `http://127.0.0.1:${address.port}`;
 }
 
@@ -52,6 +64,12 @@ test('public ticket requests require admin approval before a QR code is availabl
   const unauthenticated = await fetch(`${base}/api/tickets`);
   assert.equal(unauthenticated.status, 401);
   assert.equal((await fetch(`${base}/admin`)).status, 401);
+  const publicPage = await fetch(base);
+  assert.equal(publicPage.status, 200);
+  assert.match(await publicPage.text(), /href="\/CSS\.STYLE"/);
+  const publicStylesheet = await fetch(`${base}/CSS.STYLE`);
+  assert.equal(publicStylesheet.headers.get('content-type'), 'text/css; charset=utf-8');
+  assert.match(await publicStylesheet.text(), /--page: #090809/);
   const dashboard = await adminFetch(base, '/admin');
   assert.equal(dashboard.status, 200);
   assert.match(await dashboard.text(), /id="create-form"/);
@@ -65,7 +83,10 @@ test('public ticket requests require admin approval before a QR code is availabl
     body: JSON.stringify({ decision: 'approve' })
   });
   assert.equal(approval.status, 200);
-  assert.equal((await approval.json()).ticket.status, 'approved');
+  const approved = (await approval.json()).ticket;
+  assert.equal(approved.status, 'approved');
+  assert.deepEqual(approved.history.map((event) => event.action), ['request_submitted', 'request_approved']);
+  assert.equal(approved.reviewedDecision, 'approve');
 
   const qrResponse = await adminFetch(base, `/api/tickets/${request.id}/qr`);
   assert.equal(qrResponse.status, 200);
@@ -100,7 +121,32 @@ test('admin-created tickets have unique QR codes and can only be checked in once
   assert.deepEqual(checks.map((response) => response.status).sort(), [200, 409]);
   const list = await adminFetch(base, '/api/tickets');
   const { tickets } = await list.json();
-  assert.equal(tickets.find((ticket) => ticket.id === first.id).status, 'used');
+  const usedTicket = tickets.find((ticket) => ticket.id === first.id);
+  assert.equal(usedTicket.status, 'used');
+  assert.ok(usedTicket.checkedInAt);
+  assert.deepEqual(usedTicket.history.map((event) => event.action), ['ticket_created', 'ticket_checked_in']);
+});
+
+test('ticket data and its audit history survive a server restart', async () => {
+  const base = await startServer();
+  const submitted = await fetch(`${base}/api/requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerName: 'Persistent Guest' })
+  });
+  const { ticket: request } = await submitted.json();
+  await adminFetch(base, `/api/requests/${request.id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ decision: 'approve' })
+  });
+
+  const restartedBase = await restartServer(fixtures.at(-1));
+  const response = await adminFetch(restartedBase, '/api/tickets');
+  const { tickets } = await response.json();
+  const saved = tickets.find((ticket) => ticket.id === request.id);
+  assert.equal(saved.customerName, 'Persistent Guest');
+  assert.equal(saved.status, 'approved');
+  assert.deepEqual(saved.history.map((event) => event.action), ['request_submitted', 'request_approved']);
 });
 
 test('denied requests cannot be checked in', async () => {
