@@ -16,3 +16,7 @@ services:
         generateValue: true
       - key: DATA_FILE
         value: /var/data/tickets.json
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

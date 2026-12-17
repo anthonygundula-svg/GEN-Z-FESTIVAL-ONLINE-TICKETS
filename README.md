@@ -1,6 +1,6 @@
 # GEN-Z Festival tickets
 
-The public payment form creates a pending ticket request. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
+The public payment form creates a pending ticket request in Supabase and in the local ticket store. Admins can create approved tickets, approve or deny payment requests, view approved ticket QR codes, and scan each ticket once at the entrance.
 
 ## Run locally
 
@@ -10,6 +10,8 @@ The public payment form creates a pending ticket request. Admins can create appr
 4. Open `http://localhost:3000` for the event page or `http://localhost:3000/admin` for the dashboard. The browser will ask for the admin username (`admin`) and password.
 
 Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so approvals and check-ins survive restarts. Set `DATA_FILE` to change the location.
+
+Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the server environment to enable payment submissions. The server inserts `PAYMENT_NUMBER`, `PAYER_NAME`, and `STATUS` (`pending`) into the `GEN Z FESTIVAL PAYMENTS` table. Configure both values in Render's environment settings; keep the service-role key private and never expose it to browser code. Submissions return an error if Supabase is not configured or the insert fails.
 
 Customer accounts use email and password. Passwords are stored as salted scrypt hashes, and sign-in sessions are stored in `${DATA_FILE}.accounts.json` (default: `data/tickets.json.accounts.json`), so keep this file on persistent storage as well. Accounts are not email-verified.
 

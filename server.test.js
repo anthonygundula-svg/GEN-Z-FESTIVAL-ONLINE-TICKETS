@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { afterEach, test } = require('node:test');
@@ -8,15 +9,33 @@ const { createServer } = require('./SERVER.JS');
 const fixtures = [];
 const adminAuthorization = `Basic ${Buffer.from('admin:festival-test-password').toString('base64')}`;
 
-async function startServer() {
+async function startServer({ supabaseEnabled = true } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'festival-tickets-'));
   const dataFile = path.join(directory, 'tickets.json');
+  const supabaseRows = [];
+  const supabase = supabaseEnabled ? http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    supabaseRows.push({
+      method: req.method,
+      url: req.url,
+      headers: req.headers,
+      row: JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    });
+    res.writeHead(201);
+    res.end();
+  }) : undefined;
+  if (supabase) await new Promise((resolve) => supabase.listen(0, '127.0.0.1', resolve));
+  const supabaseAddress = supabase?.address();
+  const supabaseUrl = supabaseAddress ? `http://127.0.0.1:${supabaseAddress.port}` : undefined;
   const server = createServer({
     adminPassword: 'festival-test-password',
-    dataFile
+    dataFile,
+    supabaseUrl,
+    supabaseServiceRoleKey: supabaseEnabled ? 'test-service-role-key' : undefined
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  fixtures.push({ directory, dataFile, server });
+  fixtures.push({ directory, dataFile, server, supabase, supabaseRows, supabaseUrl });
   const address = server.address();
   return `http://127.0.0.1:${address.port}`;
 }
@@ -25,7 +44,9 @@ async function restartServer(fixture) {
   await new Promise((resolve, reject) => fixture.server.close((error) => error ? reject(error) : resolve()));
   fixture.server = createServer({
     adminPassword: 'festival-test-password',
-    dataFile: fixture.dataFile
+    dataFile: fixture.dataFile,
+    supabaseUrl: fixture.supabaseUrl,
+    supabaseServiceRoleKey: 'test-service-role-key'
   });
   await new Promise((resolve) => fixture.server.listen(0, '127.0.0.1', resolve));
   const address = fixture.server.address();
@@ -44,8 +65,9 @@ async function adminFetch(base, route, options = {}) {
 }
 
 afterEach(async () => {
-  await Promise.all(fixtures.splice(0).map(async ({ directory, server }) => {
+  await Promise.all(fixtures.splice(0).map(async ({ directory, server, supabase }) => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    if (supabase) await new Promise((resolve, reject) => supabase.close((error) => error ? reject(error) : resolve()));
     await fs.rm(directory, { recursive: true, force: true });
   }));
 });
@@ -57,6 +79,7 @@ test('public ticket requests require admin approval before a QR code is availabl
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ customerName: 'Ada Guest' })
   });
+
   assert.equal(missingReference.status, 400);
 
   const requestResponse = await fetch(`${base}/api/requests`, {
@@ -68,6 +91,15 @@ test('public ticket requests require admin approval before a QR code is availabl
   const { ticket: request } = await requestResponse.json();
   assert.equal(request.status, 'pending');
   assert.equal(request.paymentReference, 'TXN-12345');
+  const supabaseInsert = fixtures.at(-1).supabaseRows[0];
+  assert.equal(supabaseInsert.method, 'POST');
+  assert.equal(supabaseInsert.url, '/rest/v1/GEN%20Z%20FESTIVAL%20PAYMENTS');
+  assert.equal(supabaseInsert.headers.apikey, 'test-service-role-key');
+  assert.deepEqual(supabaseInsert.row, {
+    PAYMENT_NUMBER: 'TXN-12345',
+    PAYER_NAME: 'Ada Guest',
+    STATUS: 'pending'
+  });
 
   const unauthenticated = await fetch(`${base}/api/tickets`);
   assert.equal(unauthenticated.status, 401);
@@ -115,6 +147,17 @@ test('public ticket requests require admin approval before a QR code is availabl
     body: JSON.stringify({ decision: 'deny' })
   });
   assert.equal(repeatedDecision.status, 409);
+});
+
+test('payment requests fail clearly when Supabase is not configured', async () => {
+  const base = await startServer({ supabaseEnabled: false });
+  const response = await fetch(`${base}/api/requests`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerName: 'Ada Guest', paymentReference: 'TXN-12345' })
+  });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Supabase is not configured/);
 });
 
 test('admin-created tickets have unique QR codes and can only be checked in once', async () => {

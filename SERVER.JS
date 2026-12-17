@@ -21,6 +21,7 @@ const MAX_BODY_BYTES = 16 * 1024;
 const SESSION_COOKIE = 'festival_session';
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
 const DUMMY_PASSWORD_SALT = 'festival-account-login-check';
+const SUPABASE_PAYMENTS_TABLE = 'GEN Z FESTIVAL PAYMENTS';
 const QR_DECODER_PATH = path.relative(ROOT, require.resolve('jsqr'));
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -130,9 +131,17 @@ async function readJsonBody(req) {
   }
 }
 
-function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = process.env.DATA_FILE || path.join(ROOT, 'data', 'tickets.json') } = {}) {
+function createServer({
+  adminPassword = process.env.ADMIN_PASSWORD,
+  dataFile = process.env.DATA_FILE || path.join(ROOT, 'data', 'tickets.json'),
+  supabaseUrl = process.env.SUPABASE_URL,
+  supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+} = {}) {
   if (!adminPassword || adminPassword.length < 12) {
     throw new Error('Set ADMIN_PASSWORD to a password with at least 12 characters before starting the server.');
+  }
+  if (Boolean(supabaseUrl) !== Boolean(supabaseServiceRoleKey)) {
+    throw new Error('Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to enable Supabase payment submissions.');
   }
 
   let writes = Promise.resolve();
@@ -350,11 +359,41 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
       const body = await readJsonBody(req);
       const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
       const paymentReference = typeof body.paymentReference === 'string' ? body.paymentReference.trim() : '';
+      if (!supabaseUrl || !supabaseServiceRoleKey) {
+        return jsonResponse(res, 503, { error: 'Payment submissions are temporarily unavailable because Supabase is not configured.' });
+      }
       if (customerName.length < 2 || customerName.length > 120) {
         return jsonResponse(res, 400, { error: 'Enter a customer name between 2 and 120 characters.' });
       }
       if (paymentReference.length < 1 || paymentReference.length > 100) {
         return jsonResponse(res, 400, { error: 'Enter a payment transaction number between 1 and 100 characters.' });
+      }
+      let supabaseResponse;
+      try {
+        const endpoint = new URL(`/rest/v1/${encodeURIComponent(SUPABASE_PAYMENTS_TABLE)}`, supabaseUrl);
+        supabaseResponse = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            apikey: supabaseServiceRoleKey,
+            Authorization: `Bearer ${supabaseServiceRoleKey}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal'
+          },
+          body: JSON.stringify({
+            PAYMENT_NUMBER: paymentReference,
+            PAYER_NAME: customerName,
+            STATUS: 'pending'
+          }),
+          signal: AbortSignal.timeout(10000)
+        });
+      } catch (error) {
+        console.error('Supabase payment insert failed:', error);
+        return jsonResponse(res, 502, { error: 'We could not save your payment request. Please try again.' });
+      }
+      if (!supabaseResponse.ok) {
+        const details = await supabaseResponse.text();
+        console.error(`Supabase payment insert returned ${supabaseResponse.status}: ${details}`);
+        return jsonResponse(res, 502, { error: 'We could not save your payment request. Please try again.' });
       }
       const ticket = await updateTickets((tickets) => {
         const now = new Date().toISOString();
