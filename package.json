@@ -5,7 +5,7 @@
   "description": "GEN-Z Festival ticket requests and admin check-in dashboard",
   "main": "SERVER.JS",
   "scripts": {
-    "start": "node --env-file=.env SERVER.JS",
+    "start": "node SERVER.JS",
     "test": "node --test"
   },
   "engines": {
