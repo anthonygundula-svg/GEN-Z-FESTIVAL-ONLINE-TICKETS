@@ -187,3 +187,52 @@ test('denied requests cannot be checked in', async () => {
   });
   assert.equal(checkIn.status, 409);
 });
+
+test('customers can register, sign in, retain a session, and log out', async () => {
+  const base = await startServer();
+  const register = (email, password, headers = {}) => fetch(`${base}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ email, password })
+  });
+
+  const crossOrigin = await register('guest@example.com', 'correct-horse-battery', { Origin: 'https://other.example' });
+  assert.equal(crossOrigin.status, 403);
+
+  const created = await register(' Guest@Example.com ', 'correct-horse-battery');
+  assert.equal(created.status, 201);
+  const createdResult = await created.json();
+  assert.equal(createdResult.user.email, 'guest@example.com');
+  const sessionCookie = created.headers.get('set-cookie').split(';')[0];
+  assert.match(created.headers.get('set-cookie'), /HttpOnly/);
+  assert.match(created.headers.get('set-cookie'), /SameSite=Lax/);
+
+  const accountFile = `${fixtures.at(-1).dataFile}.accounts.json`;
+  const savedAccountData = await fs.readFile(accountFile, 'utf8');
+  assert.doesNotMatch(savedAccountData, /correct-horse-battery/);
+  const authenticated = await fetch(`${base}/api/auth/me`, { headers: { Cookie: sessionCookie } });
+  assert.deepEqual((await authenticated.json()).user, createdResult.user);
+
+  const duplicate = await register('guest@example.com', 'correct-horse-battery');
+  assert.equal(duplicate.status, 409);
+  const wrongPassword = await fetch(`${base}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'guest@example.com', password: 'wrong-password' })
+  });
+  assert.equal(wrongPassword.status, 401);
+
+  const restartedBase = await restartServer(fixtures.at(-1));
+  const afterRestart = await fetch(`${restartedBase}/api/auth/me`, { headers: { Cookie: sessionCookie } });
+  assert.deepEqual((await afterRestart.json()).user, createdResult.user);
+  assert.equal((await fetch(`${restartedBase}/api/tickets`, { headers: { Cookie: sessionCookie } })).status, 401);
+
+  const logout = await fetch(`${restartedBase}/api/auth/logout`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie }
+  });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+  const signedOut = await fetch(`${restartedBase}/api/auth/me`, { headers: { Cookie: sessionCookie } });
+  assert.equal((await signedOut.json()).user, null);
+});

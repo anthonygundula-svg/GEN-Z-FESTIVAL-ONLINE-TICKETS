@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const http = require('node:http');
 const path = require('node:path');
-const { randomUUID, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } = require('node:crypto');
 const QRCode = require('qrcode');
 
 /*
@@ -18,6 +18,9 @@ const QRCode = require('qrcode');
  */
 const ROOT = __dirname;
 const MAX_BODY_BYTES = 16 * 1024;
+const SESSION_COOKIE = 'festival_session';
+const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+const DUMMY_PASSWORD_SALT = 'festival-account-login-check';
 const QR_DECODER_PATH = path.relative(ROOT, require.resolve('jsqr'));
 const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
@@ -71,6 +74,35 @@ function passwordMatches(header, expectedPassword) {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
+function hashPassword(password, salt = randomBytes(16).toString('hex')) {
+  return new Promise((resolve, reject) => {
+    scrypt(password, salt, 64, (error, derivedKey) => {
+      if (error) return reject(error);
+      resolve({ salt, hash: derivedKey.toString('hex') });
+    });
+  });
+}
+
+function hashSessionToken(token) {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+function requestCookie(req, name) {
+  const cookie = req.headers.cookie?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
+  return cookie?.slice(name.length + 1) || '';
+}
+
+function sessionCookie(req, token, maxAge = SESSION_LIFETIME_MS / 1000) {
+  const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+  return `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
+}
+
+function validEmail(value) {
+  return typeof value === 'string'
+    && value.length <= 254
+    && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
 async function readJsonBody(req) {
   const chunks = [];
   let bytes = 0;
@@ -104,6 +136,8 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
   }
 
   let writes = Promise.resolve();
+  const accountsFile = `${dataFile}.accounts.json`;
+  let accountWrites = Promise.resolve();
 
   async function loadTickets() {
     try {
@@ -129,6 +163,46 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
     });
     writes = operation.catch(() => {});
     return operation;
+  }
+
+  async function loadAccounts() {
+    try {
+      const contents = await fs.readFile(accountsFile, 'utf8');
+      const data = JSON.parse(contents);
+      if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.sessions)) {
+        throw new Error('Account data must contain accounts and sessions arrays.');
+      }
+      return data;
+    } catch (error) {
+      if (error.code === 'ENOENT') return { accounts: [], sessions: [] };
+      throw error;
+    }
+  }
+
+  function updateAccounts(update) {
+    const operation = accountWrites.then(async () => {
+      const data = await loadAccounts();
+      data.sessions = data.sessions.filter((session) => session.expiresAt > Date.now());
+      const result = await update(data);
+      await fs.mkdir(path.dirname(accountsFile), { recursive: true });
+      const temporaryFile = `${accountsFile}.${process.pid}.${randomUUID()}.tmp`;
+      await fs.writeFile(temporaryFile, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 });
+      await fs.rename(temporaryFile, accountsFile);
+      return result;
+    });
+    accountWrites = operation.catch(() => {});
+    return operation;
+  }
+
+  async function authenticatedAccount(req) {
+    const token = requestCookie(req, SESSION_COOKIE);
+    if (!token) return null;
+    const tokenHash = hashSessionToken(token);
+    const data = await loadAccounts();
+    const session = data.sessions.find((item) => item.tokenHash === tokenHash && item.expiresAt > Date.now());
+    if (!session) return null;
+    const account = data.accounts.find((item) => item.id === session.accountId);
+    return account ? { id: account.id, email: account.email } : null;
   }
 
   async function requireAdmin(req, res) {
@@ -194,6 +268,82 @@ function createServer({ adminPassword = process.env.ADMIN_PASSWORD, dataFile = p
         ? MIME_TYPES['.css']
         : MIME_TYPES[path.extname(pathname).toLowerCase()] || 'text/plain; charset=utf-8';
       return serveFile(res, pathname.slice(1), contentType);
+    }
+
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      return jsonResponse(res, 200, { user: await authenticatedAccount(req) });
+    }
+
+    if (['/api/auth/register', '/api/auth/login', '/api/auth/logout'].includes(pathname)
+      && method === 'POST') {
+      if (!isSameOrigin(req)) return jsonResponse(res, 403, { error: 'Cross-origin requests are not allowed.' });
+
+      if (pathname === '/api/auth/logout') {
+        const token = requestCookie(req, SESSION_COOKIE);
+        if (token) {
+          const tokenHash = hashSessionToken(token);
+          await updateAccounts((data) => {
+            data.sessions = data.sessions.filter((session) => session.tokenHash !== tokenHash);
+          });
+        }
+        res.setHeader('Set-Cookie', sessionCookie(req, '', 0));
+        return jsonResponse(res, 200, { ok: true });
+      }
+
+      const body = await readJsonBody(req);
+      const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+      const password = typeof body.password === 'string' ? body.password : '';
+      if (!validEmail(email)) return jsonResponse(res, 400, { error: 'Enter a valid email address.' });
+      if (password.length < 8 || password.length > 128) {
+        return jsonResponse(res, 400, { error: 'Password must be between 8 and 128 characters.' });
+      }
+
+      if (pathname === '/api/auth/register') {
+        const passwordCredentials = await hashPassword(password);
+        const token = randomBytes(32).toString('hex');
+        const result = await updateAccounts((data) => {
+          if (data.accounts.some((account) => account.email === email)) {
+            return { error: 'An account with this email already exists.', status: 409 };
+          }
+          const account = {
+            id: randomUUID(),
+            email,
+            passwordSalt: passwordCredentials.salt,
+            passwordHash: passwordCredentials.hash,
+            createdAt: new Date().toISOString()
+          };
+          data.accounts.push(account);
+          data.sessions.push({
+            tokenHash: hashSessionToken(token),
+            accountId: account.id,
+            expiresAt: Date.now() + SESSION_LIFETIME_MS
+          });
+          return { user: { id: account.id, email: account.email }, token };
+        });
+        if (result.error) return jsonResponse(res, result.status, { error: result.error });
+        res.setHeader('Set-Cookie', sessionCookie(req, result.token));
+        return jsonResponse(res, 201, { user: result.user });
+      }
+
+      const data = await loadAccounts();
+      const account = data.accounts.find((item) => item.email === email);
+      const passwordCredentials = await hashPassword(password, account?.passwordSalt || DUMMY_PASSWORD_SALT);
+      const expectedHash = Buffer.from(account?.passwordHash || ''.padEnd(128, '0'), 'hex');
+      const suppliedHash = Buffer.from(passwordCredentials.hash, 'hex');
+      if (!account || expectedHash.length !== suppliedHash.length || !timingSafeEqual(expectedHash, suppliedHash)) {
+        return jsonResponse(res, 401, { error: 'Email or password is incorrect.' });
+      }
+
+      const token = randomBytes(32).toString('hex');
+      await updateAccounts((current) => {
+        current.sessions.push({
+          tokenHash: hashSessionToken(token),
+          accountId: account.id,
+          expiresAt: Date.now() + SESSION_LIFETIME_MS
+        });
+      });
+      res.setHeader('Set-Cookie', sessionCookie(req, token));
+      return jsonResponse(res, 200, { user: { id: account.id, email: account.email } });
     }
 
     if (pathname === '/api/requests' && method === 'POST') {

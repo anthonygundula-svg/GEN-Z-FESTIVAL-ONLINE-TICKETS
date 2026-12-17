@@ -11,6 +11,8 @@ The public payment form creates a pending ticket request. Admins can create appr
 
 Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so approvals and check-ins survive restarts. Set `DATA_FILE` to change the location.
 
+Customer accounts use email and password. Passwords are stored as salted scrypt hashes, and sign-in sessions are stored in `${DATA_FILE}.accounts.json` (default: `data/tickets.json.accounts.json`), so keep this file on persistent storage as well. Accounts are not email-verified.
+
 Camera access requires HTTPS when deployed (localhost is permitted for development). The scanner uses the browser's built-in `BarcodeDetector` when available and falls back to `jsQR` in browsers without it. The camera remains active between scans and can be stopped explicitly.
 
 Admin access uses HTTP Basic authentication. Serve the app over HTTPS in production and use a strong, unique admin password.

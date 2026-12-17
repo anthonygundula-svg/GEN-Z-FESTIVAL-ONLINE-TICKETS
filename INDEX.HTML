@@ -203,10 +203,10 @@
       <div class="section-heading">
         <p class="eyebrow">Your festival pass</p>
         <h2 id="account-title">Login or create an account</h2>
-        <p>Choose an option to continue. Account access is shown here, but is not connected to a registration service yet.</p>
+        <p>Create an account or sign in with your email address and password.</p>
       </div>
       <div class="card account-card">
-        <div class="mode-switch" role="group" aria-label="Choose account option">
+        <div class="mode-switch" id="account-mode-switch" role="group" aria-label="Choose account option">
           <button class="mode-button" type="button" data-mode="login" aria-pressed="true">Login</button>
           <button class="mode-button" type="button" data-mode="register" aria-pressed="false">Create account</button>
         </div>
@@ -217,15 +217,16 @@
           </div>
           <div class="field">
             <label for="account-password">Password</label>
-            <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required>
+            <input id="account-password" name="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" placeholder="At least 8 characters" required>
           </div>
           <div class="field" id="confirm-field" hidden>
             <label for="account-confirm">Confirm password</label>
-            <input id="account-confirm" name="confirm-password" type="password" autocomplete="new-password" minlength="8" placeholder="Enter your password again">
+            <input id="account-confirm" name="confirm-password" type="password" autocomplete="new-password" minlength="8" maxlength="128" placeholder="Enter your password again">
           </div>
           <button class="button" id="account-submit" type="submit">Login</button>
         </form>
         <p class="form-status" id="account-status" role="status" aria-live="polite"></p>
+        <button class="button secondary" id="account-logout" type="button" hidden>Log out</button>
       </div>
     </section>
 
@@ -297,7 +298,16 @@
     const passwordInput = document.getElementById('account-password');
     const submitButton = document.getElementById('account-submit');
     const accountStatus = document.getElementById('account-status');
+    const accountModeSwitch = document.getElementById('account-mode-switch');
+    const logoutButton = document.getElementById('account-logout');
     let accountMode = 'login';
+
+    function showAccount(user, message = '') {
+      accountForm.hidden = Boolean(user);
+      accountModeSwitch.hidden = Boolean(user);
+      logoutButton.hidden = !user;
+      accountStatus.textContent = message || (user ? `Signed in as ${user.email}.` : '');
+    }
 
     modeButtons.forEach((button) => {
       button.addEventListener('click', () => {
@@ -312,14 +322,64 @@
       });
     });
 
-    accountForm.addEventListener('submit', (event) => {
+    accountForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (accountMode === 'register' && passwordInput.value !== confirmInput.value) {
         accountStatus.textContent = 'The passwords do not match.';
         confirmInput.focus();
         return;
       }
-      accountStatus.textContent = 'Account access is not connected yet. No information has been sent.';
+      const mode = accountMode;
+      submitButton.disabled = true;
+      accountStatus.textContent = '';
+      try {
+        const response = await fetch(mode === 'register' ? '/api/auth/register' : '/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: document.getElementById('account-email').value.trim(),
+            password: passwordInput.value
+          })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `Account request failed (${response.status}).`);
+        accountForm.reset();
+        showAccount(result.user, mode === 'register' ? 'Account created. You are signed in.' : `Welcome back, ${result.user.email}.`);
+      } catch (error) {
+        accountStatus.textContent = error.message;
+      } finally {
+        submitButton.disabled = false;
+      }
+    });
+
+    logoutButton.addEventListener('click', async () => {
+      logoutButton.disabled = true;
+      try {
+        const response = await fetch('/api/auth/logout', { method: 'POST' });
+        if (!response.ok) throw new Error(`Sign out failed (${response.status}).`);
+        accountMode = 'login';
+        modeButtons.forEach((button) => {
+          const selected = button.dataset.mode === accountMode;
+          button.setAttribute('aria-pressed', String(selected));
+        });
+        confirmField.hidden = true;
+        confirmInput.required = false;
+        passwordInput.autocomplete = 'current-password';
+        submitButton.textContent = 'Login';
+        showAccount(null, 'You have been signed out.');
+      } catch (error) {
+        accountStatus.textContent = error.message;
+      } finally {
+        logoutButton.disabled = false;
+      }
+    });
+
+    fetch('/api/auth/me').then(async (response) => {
+      if (!response.ok) throw new Error(`Account status request failed (${response.status}).`);
+      const { user } = await response.json();
+      showAccount(user);
+    }).catch((error) => {
+      accountStatus.textContent = error.message;
     });
 
     const payerForm = document.getElementById('payer-form');
