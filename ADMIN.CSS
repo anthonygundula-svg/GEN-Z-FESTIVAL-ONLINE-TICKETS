@@ -63,12 +63,26 @@ video { display: block; width: min(100%, 560px); max-height: 55vh; margin: 0 aut
 .actions { display: flex; justify-content: center; gap: 10px; }
 .scan-result { margin-top: 20px; padding: 14px 16px; border-left: 3px solid var(--lime); border-radius: 0 10px 10px 0; background: var(--surface-light); }
 .scan-result.error { border-color: var(--pink); }
-dialog { width: min(400px, calc(100% - 32px)); padding: 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); text-align: center; }
+dialog.ticket-dialog { position: relative; width: min(620px, calc(100% - 32px)); max-height: calc(100vh - 32px); padding: 14px; overflow-y: auto; border: 0; border-radius: 22px; background: transparent; color: var(--ink); }
 dialog::backdrop { background: rgba(0,0,0,.75); }
-dialog h2 { margin: 6px 0; }
-dialog img { display: block; width: min(260px, 100%); margin: 20px auto; border-radius: 8px; background: white; }
+.customer-ticket { overflow: hidden; border: 2px solid rgba(255, 57, 69, .75); border-radius: 20px; background: #171717; box-shadow: 0 18px 48px rgba(0, 0, 0, .35); }
+.customer-ticket-banner { padding: clamp(22px, 5vw, 36px); border-bottom: 3px solid var(--lime); background: linear-gradient(145deg, #25090c, #090909 72%); }
+.customer-ticket-brand { margin: 0 0 24px; color: var(--lime); font-size: .82rem; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; }
+.customer-ticket-confirmation { margin: 0 0 12px; color: var(--muted); font-size: .76rem; font-weight: 750; letter-spacing: .2em; text-transform: uppercase; }
+.customer-ticket-event { margin: 0; color: var(--ink); font-size: clamp(1.7rem, 6vw, 2.5rem); font-weight: 950; letter-spacing: -.055em; line-height: 1.05; }
+.customer-ticket-details { padding: clamp(22px, 5vw, 36px); }
+.customer-ticket-type { margin: 0 0 8px; color: var(--lime); font-size: .78rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.customer-ticket-greeting { margin: 0 0 20px; font-size: clamp(1.05rem, 3vw, 1.3rem); }
+.customer-ticket-rows { margin: 0; }
+.customer-ticket-row { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.customer-ticket-row dt { color: var(--muted); }
+.customer-ticket-row dd { margin: 0; font-weight: 750; text-align: right; overflow-wrap: anywhere; }
+.customer-ticket-row.amount dd { color: var(--lime); font-size: 1.1rem; }
+.customer-ticket-qr-frame { display: grid; justify-items: center; gap: 18px; margin-top: 24px; padding: clamp(16px, 5vw, 28px); border: 1px dashed rgba(255, 57, 69, .7); border-radius: 16px; background: #0a0a0a; }
+.customer-ticket-qr { display: block; width: min(260px, 100%); margin: 0; border-radius: 8px; background: white; }
+.customer-ticket-download { width: 100%; }
 .muted { color: var(--muted); }
-.close-button { float: right; border: 0; background: none; color: var(--muted); font-size: 1.7rem; cursor: pointer; }
+.close-button { position: absolute; z-index: 1; top: 24px; right: 24px; border: 0; background: none; color: var(--muted); font-size: 1.7rem; cursor: pointer; }
 [hidden] { display: none !important; }
 @media (max-width: 700px) {
   .shell { width: min(100% - 28px, 1120px); }

@@ -181,7 +181,14 @@ test('public ticket requests require admin approval before a QR code is availabl
   const dashboardHtml = await dashboard.text();
   assert.match(dashboardHtml, /id="create-form"/);
   assert.match(dashboardHtml, /src="\/JSQR\.JS"/);
+  assert.match(dashboardHtml, /class="customer-ticket"/);
+  assert.match(dashboardHtml, /id="download-ticket"/);
   assert.equal((await adminFetch(base, '/ADMIN.JS')).status, 200);
+  const adminStyles = await adminFetch(base, '/ADMIN.CSS');
+  assert.equal(adminStyles.status, 200);
+  assert.match(await adminStyles.text(), /\.customer-ticket-banner/);
+  const adminScript = await adminFetch(base, '/ADMIN.JS');
+  assert.match(await adminScript.text(), /function downloadTicket/);
   assert.equal((await fetch(`${base}/JSQR.JS`)).status, 401);
   const qrDecoder = await adminFetch(base, '/JSQR.JS');
   assert.equal(qrDecoder.status, 200);

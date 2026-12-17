@@ -86,12 +86,29 @@
     <p class="global-status" id="global-status" role="status" aria-live="polite"></p>
   </main>
 
-  <dialog id="qr-dialog">
-    <form method="dialog"><button class="close-button" aria-label="Close QR code">×</button></form>
-    <h2 id="qr-name"></h2>
-    <p id="qr-id" class="muted"></p>
-    <img id="qr-image" alt="Ticket QR code">
-    <p class="muted">Show this code at the entrance. It can only be used once.</p>
+  <dialog id="qr-dialog" class="ticket-dialog" aria-labelledby="ticket-event">
+    <form method="dialog"><button class="close-button" aria-label="Close ticket">×</button></form>
+    <article class="customer-ticket">
+      <header class="customer-ticket-banner">
+        <p class="customer-ticket-brand">GEN Z FESTIVAL</p>
+        <p class="customer-ticket-confirmation" id="qr-confirmation"></p>
+        <h2 class="customer-ticket-event" id="ticket-event">GEN Z FESTIVAL</h2>
+      </header>
+      <div class="customer-ticket-details">
+        <p class="customer-ticket-type">Admission ticket</p>
+        <p class="customer-ticket-greeting" id="qr-greeting"></p>
+        <dl class="customer-ticket-rows">
+          <div class="customer-ticket-row"><dt>Booking reference</dt><dd id="qr-reference"></dd></div>
+          <div class="customer-ticket-row"><dt>Ticket</dt><dd>General admission</dd></div>
+          <div class="customer-ticket-row"><dt>Admissions</dt><dd>1</dd></div>
+          <div class="customer-ticket-row amount"><dt id="qr-amount-label">Amount paid</dt><dd id="qr-amount"></dd></div>
+        </dl>
+        <div class="customer-ticket-qr-frame">
+          <img class="customer-ticket-qr" id="qr-image" alt="Ticket QR code">
+          <button class="button customer-ticket-download" id="download-ticket" type="button">Download ticket</button>
+        </div>
+      </div>
+    </article>
   </dialog>
   <script src="/JSQR.JS" defer></script>
   <script src="/ADMIN.JS" defer></script>

@@ -5,6 +5,7 @@ const qrDialog = document.getElementById('qr-dialog');
 let cameraStream;
 let scanActive = false;
 let lastScannedValue = '';
+let downloadableTicket;
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -94,11 +95,73 @@ async function loadTickets() {
 
 async function showQr(id) {
   const { ticket, dataUrl } = await api(`/api/tickets/${encodeURIComponent(id)}/qr`);
-  document.getElementById('qr-name').textContent = ticket.customerName;
-  document.getElementById('qr-id').textContent = `Ticket ${ticket.id}`;
-  document.getElementById('qr-image').src = dataUrl;
+  const approved = ticket.status === 'approved' || ticket.status === 'used';
+  document.getElementById('qr-confirmation').textContent = approved
+    ? 'Payment confirmed'
+    : ticket.status === 'pending' ? 'Payment under review' : 'Payment not approved';
+  document.getElementById('qr-greeting').textContent = `Hello ${ticket.customerName}, your ticket ${approved ? 'is ready' : 'request is being processed'}.`;
+  document.getElementById('qr-reference').textContent = ticket.id.toUpperCase();
+  document.getElementById('qr-amount-label').textContent = approved ? 'Amount paid' : 'Ticket price';
+  document.getElementById('qr-amount').textContent = `TZS ${ticket.priceTzs.toLocaleString('en-US')}`;
+  const image = document.getElementById('qr-image');
+  image.src = dataUrl;
+  image.alt = `Ticket QR code for ${ticket.customerName}`;
+  downloadableTicket = { ticket, dataUrl };
   qrDialog.showModal();
 }
+
+function escapeXml(value) {
+  return String(value).replace(/[<>&'"]/g, (character) => ({
+    '<': '&lt;',
+    '>': '&gt;',
+    '&': '&amp;',
+    "'": '&apos;',
+    '"': '&quot;'
+  })[character]);
+}
+
+function downloadTicket(ticket, qrDataUrl) {
+  const customerName = escapeXml(ticket.customerName);
+  const reference = escapeXml(ticket.id.toUpperCase());
+  const approved = ticket.status === 'approved' || ticket.status === 'used';
+  const confirmation = approved ? 'PAYMENT CONFIRMED' : 'PAYMENT UNDER REVIEW';
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1160" viewBox="0 0 800 1160">
+    <rect width="800" height="1160" fill="#090909"/>
+    <rect x="28" y="24" width="744" height="1112" rx="34" fill="#171717" stroke="#ff3945" stroke-width="4"/>
+    <text x="82" y="102" fill="#ff3945" font-family="Arial,sans-serif" font-size="26" font-weight="700" letter-spacing="8">GEN Z FESTIVAL</text>
+    <text x="82" y="178" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="19" font-weight="700" letter-spacing="5">${confirmation}</text>
+    <text x="82" y="250" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="54" font-weight="800">GEN Z FESTIVAL</text>
+    <path d="M30 304H770" stroke="#ff3945" stroke-width="4"/>
+    <text x="82" y="382" fill="#ff3945" font-family="Arial,sans-serif" font-size="20" font-weight="700" letter-spacing="4">ADMISSION TICKET</text>
+    <text x="82" y="438" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="30" textLength="636" lengthAdjust="spacingAndGlyphs">Hello ${customerName}, your ticket is ready.</text>
+    <text x="82" y="520" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Booking reference</text>
+    <text x="718" y="520" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="18" text-anchor="end">${reference}</text>
+    <path d="M82 544H718" stroke="#383838" stroke-width="2"/>
+    <text x="82" y="598" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Ticket</text>
+    <text x="718" y="598" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">General admission</text>
+    <path d="M82 622H718" stroke="#383838" stroke-width="2"/>
+    <text x="82" y="676" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">Admissions</text>
+    <text x="718" y="676" fill="#f8f5f5" font-family="Arial,sans-serif" font-size="23" text-anchor="end">1</text>
+    <path d="M82 700H718" stroke="#383838" stroke-width="2"/>
+    <text x="82" y="754" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="23">${approved ? 'Amount paid' : 'Ticket price'}</text>
+    <text x="718" y="754" fill="#ff3945" font-family="Arial,sans-serif" font-size="26" font-weight="700" text-anchor="end">TZS ${Number(ticket.priceTzs).toLocaleString('en-US')}</text>
+    <rect x="82" y="800" width="636" height="270" rx="20" fill="#0a0a0a" stroke="#ff3945" stroke-width="2" stroke-dasharray="8 8"/>
+    <image x="232" y="820" width="336" height="230" href="${qrDataUrl}" preserveAspectRatio="xMidYMid meet"/>
+    <text x="400" y="1102" fill="#aaa0a2" font-family="Arial,sans-serif" font-size="16" text-anchor="middle">Present this QR code at the festival entrance</text>
+  </svg>`;
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `gen-z-festival-ticket-${ticket.id.slice(0, 8)}.svg`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+document.getElementById('download-ticket').addEventListener('click', () => {
+  if (downloadableTicket) downloadTicket(downloadableTicket.ticket, downloadableTicket.dataUrl);
+});
 
 document.querySelectorAll('.refresh-button').forEach((button) => {
   button.addEventListener('click', () => loadTickets().catch((error) => setGlobalStatus(error.message, true)));
