@@ -135,7 +135,9 @@ async function readJsonBody(req) {
 
 function createServer({
   adminPassword = process.env.ADMIN_PASSWORD,
-  dataFile = process.env.DATA_FILE || path.join(ROOT, 'data', 'tickets.json'),
+  dataFile = process.env.DATA_FILE || (process.env.RENDER
+    ? path.join('/var/data', 'tickets.json')
+    : path.join(ROOT, 'data', 'tickets.json')),
   supabaseUrl = process.env.SUPABASE_URL,
   supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 } = {}) {
@@ -545,10 +547,14 @@ function createServer({
 }
 
 if (require.main === module) {
-  const server = createServer();
+  const dataFile = process.env.DATA_FILE || (process.env.RENDER
+    ? path.join('/var/data', 'tickets.json')
+    : path.join(ROOT, 'data', 'tickets.json'));
+  const server = createServer({ dataFile });
   const port = Number(process.env.PORT || 3000);
   server.listen(port, process.env.HOST || '0.0.0.0', () => {
     console.log(`GEN-Z Festival ticket server listening on port ${port}.`);
+    console.log(`Ticket and account data files: ${dataFile} and ${dataFile}.accounts.json`);
   });
 }
 

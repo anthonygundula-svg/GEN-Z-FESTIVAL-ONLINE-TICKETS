@@ -9,7 +9,7 @@ Customers must sign in before submitting a payment request. Each request is link
 3. Run `npm install`, then `npm start`.
 4. Open `http://localhost:3000` for the event page or `http://localhost:3000/admin` for the dashboard. The browser will ask for the admin username (`admin`) and password.
 
-The customer pages and authenticated admin dashboard use the same Node server and ticket store. Ticket records are stored in `data/tickets.json` by default. Keep this directory on persistent storage when deploying so requests, approvals, and check-ins survive restarts. Set `DATA_FILE` to change the location. The Render configuration mounts its persistent disk at `/var/data` and stores tickets there.
+The customer pages and authenticated admin dashboard use the same Node server and ticket store. Ticket records are stored in `data/tickets.json` by default locally and `/var/data/tickets.json` on Render. Customer account password hashes and sessions are stored alongside them in `tickets.json.accounts.json`; raw passwords are never saved. Render's persistent disk must be mounted at `/var/data` for both files to survive restarts and deployments. The server logs the effective paths at startup. Set `DATA_FILE` to change the ticket data location.
 
 Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the server environment to enable payment submissions. The server inserts `PAYMENT_NUMBER`, `PAYER_NAME`, and `STATUS` (`pending`) into the `GEN Z FESTIVAL PAYMENTS` table. Configure both values in Render's environment settings; keep the service-role key private and never expose it to browser code. Submissions return an error if Supabase is not configured or the insert fails.
 

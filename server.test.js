@@ -322,6 +322,13 @@ test('customers can register, sign in, retain a session, and log out', async () 
   const restartedBase = await restartServer(fixtures.at(-1));
   const afterRestart = await fetch(`${restartedBase}/api/auth/me`, { headers: { Cookie: sessionCookie } });
   assert.deepEqual((await afterRestart.json()).user, createdResult.user);
+  const loginAfterRestart = await fetch(`${restartedBase}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'guest@example.com', password: 'correct-horse-battery' })
+  });
+  assert.equal(loginAfterRestart.status, 200);
+  assert.deepEqual((await loginAfterRestart.json()).user, createdResult.user);
   assert.equal((await fetch(`${restartedBase}/api/tickets`, { headers: { Cookie: sessionCookie } })).status, 401);
 
   const logout = await fetch(`${restartedBase}/api/auth/logout`, {
