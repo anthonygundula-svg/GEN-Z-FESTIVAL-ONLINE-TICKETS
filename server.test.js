@@ -9,18 +9,40 @@ const { createServer } = require('./SERVER.JS');
 const fixtures = [];
 const adminAuthorization = `Basic ${Buffer.from('admin:festival-test-password').toString('base64')}`;
 
-async function startServer({ supabaseEnabled = true } = {}) {
+async function startServer({
+  supabaseEnabled = true,
+  supabaseStateAvailable = true,
+  dataStore = 'file'
+} = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'festival-tickets-'));
   const dataFile = path.join(directory, 'tickets.json');
   const supabaseRows = [];
+  const supabaseApp = { state: { tickets: [], accounts: [], sessions: [] } };
   const supabase = supabaseEnabled ? http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : undefined;
+    if (req.url.startsWith('/rest/v1/festival_app_state')) {
+      if (!supabaseStateAvailable) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ message: 'festival_app_state table not found' }));
+        return;
+      }
+      if (req.method === 'GET') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify([{ state: supabaseApp.state }]));
+      } else {
+        supabaseApp.state = body.state;
+        res.writeHead(204);
+        res.end();
+      }
+      return;
+    }
     supabaseRows.push({
       method: req.method,
       url: req.url,
       headers: req.headers,
-      row: JSON.parse(Buffer.concat(chunks).toString('utf8'))
+      row: body
     });
     res.writeHead(201);
     res.end();
@@ -30,12 +52,13 @@ async function startServer({ supabaseEnabled = true } = {}) {
   const supabaseUrl = supabaseAddress ? `http://127.0.0.1:${supabaseAddress.port}` : undefined;
   const server = createServer({
     adminPassword: 'festival-test-password',
+    dataStore,
     dataFile,
     supabaseUrl,
     supabaseServiceRoleKey: supabaseEnabled ? 'test-service-role-key' : undefined
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  fixtures.push({ directory, dataFile, server, supabase, supabaseRows, supabaseUrl });
+  fixtures.push({ dataStore, directory, dataFile, server, supabase, supabaseApp, supabaseRows, supabaseUrl });
   const address = server.address();
   return `http://127.0.0.1:${address.port}`;
 }
@@ -44,6 +67,7 @@ async function restartServer(fixture) {
   await new Promise((resolve, reject) => fixture.server.close((error) => error ? reject(error) : resolve()));
   fixture.server = createServer({
     adminPassword: 'festival-test-password',
+    dataStore: fixture.dataStore,
     dataFile: fixture.dataFile,
     supabaseUrl: fixture.supabaseUrl,
     supabaseServiceRoleKey: 'test-service-role-key'
@@ -209,6 +233,17 @@ test('payment requests fail clearly when Supabase is not configured', async () =
   assert.match((await response.json()).error, /Supabase is not configured/);
 });
 
+test('Supabase-backed account storage reports a migration error instead of a generic server error', async () => {
+  const base = await startServer({ dataStore: 'supabase', supabaseStateAvailable: false });
+  const response = await fetch(`${base}/api/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'guest@example.com', password: 'customer-test-password' })
+  });
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Apply the festival_app_state migration/);
+});
+
 test('admin-created tickets have unique QR codes and can only be checked in once', async () => {
   const base = await startServer();
   const create = (customerName) => adminFetch(base, '/api/tickets', {
@@ -240,7 +275,7 @@ test('admin-created tickets have unique QR codes and can only be checked in once
 });
 
 test('ticket data and its audit history survive a server restart', async () => {
-  const base = await startServer();
+  const base = await startServer({ dataStore: 'supabase' });
   const customer = await registerCustomer(base, 'persistent@example.com');
   const submitted = await fetch(`${base}/api/requests`, {
     method: 'POST',
@@ -286,7 +321,7 @@ test('denied requests cannot be checked in', async () => {
 });
 
 test('customers can register, sign in, retain a session, and log out', async () => {
-  const base = await startServer();
+  const base = await startServer({ dataStore: 'supabase' });
   const register = (email, password, headers = {}) => fetch(`${base}/api/auth/register`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
@@ -304,9 +339,7 @@ test('customers can register, sign in, retain a session, and log out', async () 
   assert.match(created.headers.get('set-cookie'), /HttpOnly/);
   assert.match(created.headers.get('set-cookie'), /SameSite=Lax/);
 
-  const accountFile = `${fixtures.at(-1).dataFile}.accounts.json`;
-  const savedAccountData = await fs.readFile(accountFile, 'utf8');
-  assert.doesNotMatch(savedAccountData, /correct-horse-battery/);
+  assert.doesNotMatch(JSON.stringify(fixtures.at(-1).supabaseApp.state), /correct-horse-battery/);
   const authenticated = await fetch(`${base}/api/auth/me`, { headers: { Cookie: sessionCookie } });
   assert.deepEqual((await authenticated.json()).user, createdResult.user);
 

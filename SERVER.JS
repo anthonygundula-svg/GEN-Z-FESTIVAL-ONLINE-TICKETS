@@ -135,9 +135,8 @@ async function readJsonBody(req) {
 
 function createServer({
   adminPassword = process.env.ADMIN_PASSWORD,
-  dataFile = process.env.DATA_FILE || (process.env.RENDER
-    ? path.join('/var/data', 'tickets.json')
-    : path.join(ROOT, 'data', 'tickets.json')),
+  dataStore = process.env.DATA_STORE || (process.env.RENDER ? 'supabase' : 'file'),
+  dataFile = process.env.DATA_FILE || path.join(ROOT, 'data', 'tickets.json'),
   supabaseUrl = process.env.SUPABASE_URL,
   supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
 } = {}) {
@@ -147,12 +146,101 @@ function createServer({
   if (Boolean(supabaseUrl) !== Boolean(supabaseServiceRoleKey)) {
     throw new Error('Set both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to enable Supabase payment submissions.');
   }
+  if (dataStore !== 'file' && dataStore !== 'supabase') {
+    throw new Error('DATA_STORE must be either file or supabase.');
+  }
+  if (process.env.RENDER && dataStore !== 'supabase') {
+    throw new Error('Render deployments must use Supabase storage; local file storage is not persistent.');
+  }
+  if (dataStore === 'supabase' && (!supabaseUrl || !supabaseServiceRoleKey)) {
+    throw new Error('Supabase storage requires SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
+  }
 
   let writes = Promise.resolve();
   const accountsFile = `${dataFile}.accounts.json`;
   let accountWrites = Promise.resolve();
+  let supabaseWrites = Promise.resolve();
+
+  async function loadSupabaseState() {
+    const endpoint = new URL('/rest/v1/festival_app_state?id=eq.main&select=state', supabaseUrl);
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        headers: {
+          apikey: supabaseServiceRoleKey,
+          Authorization: `Bearer ${supabaseServiceRoleKey}`
+        },
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch (cause) {
+      const error = new Error('Could not connect to Supabase festival storage.', { cause });
+      error.storageError = true;
+      throw error;
+    }
+    if (!response.ok) {
+      const details = await response.text();
+      const error = new Error(`Could not load persisted festival data from Supabase (${response.status}): ${details}`);
+      error.storageError = true;
+      throw error;
+    }
+    let rows;
+    try {
+      rows = await response.json();
+    } catch (cause) {
+      const error = new Error('Supabase returned invalid festival storage data.', { cause });
+      error.storageError = true;
+      throw error;
+    }
+    const state = rows[0]?.state || { tickets: [], accounts: [], sessions: [] };
+    if (!Array.isArray(state.tickets) || !Array.isArray(state.accounts) || !Array.isArray(state.sessions)) {
+      const error = new Error('Supabase festival state has an invalid shape.');
+      error.storageError = true;
+      throw error;
+    }
+    return state;
+  }
+
+  async function saveSupabaseState(state) {
+    const endpoint = new URL('/rest/v1/festival_app_state?on_conflict=id', supabaseUrl);
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          apikey: supabaseServiceRoleKey,
+          Authorization: `Bearer ${supabaseServiceRoleKey}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal'
+        },
+        body: JSON.stringify({ id: 'main', state, updated_at: new Date().toISOString() }),
+        signal: AbortSignal.timeout(10000)
+      });
+    } catch (cause) {
+      const error = new Error('Could not connect to Supabase festival storage.', { cause });
+      error.storageError = true;
+      throw error;
+    }
+    if (!response.ok) {
+      const details = await response.text();
+      const error = new Error(`Could not save persisted festival data to Supabase (${response.status}): ${details}`);
+      error.storageError = true;
+      throw error;
+    }
+  }
+
+  function updateSupabaseState(update) {
+    const operation = supabaseWrites.then(async () => {
+      const state = await loadSupabaseState();
+      const result = await update(state);
+      await saveSupabaseState(state);
+      return result;
+    });
+    supabaseWrites = operation.catch(() => {});
+    return operation;
+  }
 
   async function loadTickets() {
+    if (dataStore === 'supabase') return (await loadSupabaseState()).tickets;
     try {
       const contents = await fs.readFile(dataFile, 'utf8');
       const tickets = JSON.parse(contents);
@@ -165,6 +253,9 @@ function createServer({
   }
 
   function updateTickets(update) {
+    if (dataStore === 'supabase') {
+      return updateSupabaseState((state) => update(state.tickets));
+    }
     const operation = writes.then(async () => {
       const tickets = await loadTickets();
       const result = await update(tickets);
@@ -179,6 +270,10 @@ function createServer({
   }
 
   async function loadAccounts() {
+    if (dataStore === 'supabase') {
+      const { accounts, sessions } = await loadSupabaseState();
+      return { accounts, sessions };
+    }
     try {
       const contents = await fs.readFile(accountsFile, 'utf8');
       const data = JSON.parse(contents);
@@ -193,6 +288,12 @@ function createServer({
   }
 
   function updateAccounts(update) {
+    if (dataStore === 'supabase') {
+      return updateSupabaseState((state) => {
+        state.sessions = state.sessions.filter((session) => session.expiresAt > Date.now());
+        return update(state);
+      });
+    }
     const operation = accountWrites.then(async () => {
       const data = await loadAccounts();
       data.sessions = data.sessions.filter((session) => session.expiresAt > Date.now());
@@ -540,6 +641,12 @@ function createServer({
   return http.createServer((req, res) => {
     handler(req, res).catch((error) => {
       if (res.headersSent) return res.destroy(error);
+      if (error.storageError) {
+        console.error('Festival data persistence failed:', error);
+        return jsonResponse(res, 503, {
+          error: 'Supabase storage is unavailable. Apply the festival_app_state migration and verify the Supabase server credentials.'
+        });
+      }
       jsonResponse(res, error.status || 500, { error: error.status ? error.message : 'An internal server error occurred.' });
       if (!error.status) console.error(error);
     });
@@ -547,14 +654,15 @@ function createServer({
 }
 
 if (require.main === module) {
-  const dataFile = process.env.DATA_FILE || (process.env.RENDER
-    ? path.join('/var/data', 'tickets.json')
-    : path.join(ROOT, 'data', 'tickets.json'));
-  const server = createServer({ dataFile });
+  const dataStore = process.env.DATA_STORE || (process.env.RENDER ? 'supabase' : 'file');
+  const dataFile = process.env.DATA_FILE || path.join(ROOT, 'data', 'tickets.json');
+  const server = createServer({ dataStore, dataFile });
   const port = Number(process.env.PORT || 3000);
   server.listen(port, process.env.HOST || '0.0.0.0', () => {
     console.log(`GEN-Z Festival ticket server listening on port ${port}.`);
-    console.log(`Ticket and account data files: ${dataFile} and ${dataFile}.accounts.json`);
+    console.log(dataStore === 'supabase'
+      ? 'Ticket, account, and session data are stored in Supabase.'
+      : `Ticket and account data files: ${dataFile} and ${dataFile}.accounts.json`);
   });
 }
 
